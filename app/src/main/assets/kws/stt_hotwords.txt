@@ -1,0 +1,33 @@
+▁PLAY :1.5
+▁PA U SE :1.5
+▁ST O P :1.5
+▁NEXT :1.8
+▁NEXT ▁SO NG :1.8
+▁PRE V IOUS :1.8
+▁BACK :1.4
+▁ VO LU ME ▁UP :1.8
+▁ VO LU ME ▁DOWN :1.8
+▁LO U DER :1.5
+▁QU I E TER :1.5
+▁MU TE :1.8
+▁UN M U TE :1.5
+▁ SH U FF LE :1.8
+▁RE PE AT :1.8
+▁F OL DER :1.5
+▁ AR T IST :1.5
+▁PLAY ▁MU S IC :1.6
+▁PA US A :1.6
+▁S IG U I EN TE :1.8
+▁AN TE RI OR :1.8
+▁P ON :1.4
+▁RE P RO D U CE :1.6
+▁B US CA :1.6
+▁SU B E :1.6
+▁BA J A :1.6
+▁C AR PE TA :1.6
+▁A LE AT O RI O :1.8
+▁RE P ET IR :1.8
+▁ V OL UM EN :1.8
+▁FE ID :1.6
+▁K AR OL ▁G :1.6
+▁S AL S A :1.6

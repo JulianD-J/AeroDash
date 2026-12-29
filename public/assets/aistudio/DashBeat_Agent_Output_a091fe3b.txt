@@ -1,0 +1,227 @@
+DashBeat has been updated with full AeroDash (com.aistudio.aerodash.launcher) integration (including "active_profile"), the united Mom & Dad front-row profile, and the compound logic automation studio (SINGLE, AND, OR, EITHER) across 12 triggers and 32 categorized actions, and compiled into a verified debug APK.
+1. Build, Tests & APK Output
+
+    Application ID (BuildConfig.APPLICATION_ID): com.aistudio.dashbeat.krmvpx
+
+    Target/Min SDK: minSdk = 26, targetSdk = 33 (Android 10 / API 29 head-unit safe; modern calls gated on Build.VERSION.SDK_INT)
+
+    Gradle Verification: :app:testDebugUnitTest and :app:assembleDebug passed (BUILD SUCCESSFUL).
+
+    Compiled Debug APK: DashBeat-headunit-debug.apk (also at app/build/outputs/apk/debug/app-debug.apk, 22 MB)
+
+2. AeroDash Integration Specification
+Manifest Declarations (AndroidManifest.xml)
+
+    <queries>: <package android:name="com.aistudio.aerodash.launcher" />
+
+    Foreground Media3 Service: MediaPlaybackService (android:exported="true", android:foregroundServiceType="mediaPlayback", DefaultMediaNotificationProvider on channel dashbeat_playback_channel, publishing live MediaMetadata including compressed JPEG artworkData, artworkUri, duration_ms, and PlaybackState actions).
+
+    Command Receiver: Exported AeroDashCommandReceiver (for background/cold wakes) paired with a dynamic receiver in MediaPlaybackService (deduplicated via isDynamicAeroDashReceiverActive) listening for com.aistudio.aerodash.ACTION_MUSIC_COMMAND.
+
+Outgoing Broadcast (DashBeat -> AeroDash)
+
+    Action: "com.aistudio.aerodash.ACTION_MUSIC_STATE"
+
+    Explicit Target Package: "com.aistudio.aerodash.launcher"
+
+    Extras:
+
+        "source_package" (String): "com.aistudio.dashbeat.krmvpx"
+
+        "title" (String)
+
+        "artist" (String)
+
+        "album" (String)
+
+        "is_playing" (Boolean)
+
+        "position_ms" (Long)
+
+        "duration_ms" (Long)
+
+        "shuffle_enabled" (Boolean)
+
+        "repeat_mode" (Int: 0 = OFF, 1 = ALL, 2 = ONE)
+
+        "next_title" (String, optional — next queue track title)
+
+        "audio_session_id" (Int, optional — ExoPlayer audioSessionId when > 0)
+
+        "album_art_bytes" (ByteArray, optional — compressed JPEG <= 150 KB, scaled <= 300x300 px)
+
+        "active_profile" (String, optional — active listener/cabin profile name)
+
+        "active_profile_seat" (String, optional — active cabin seat label)
+
+Incoming Command Broadcast (AeroDash -> DashBeat)
+
+    Action: "com.aistudio.aerodash.ACTION_MUSIC_COMMAND"
+
+    Extra "command" (String):
+
+        "PLAY_PAUSE", "PLAY", "PAUSE", "NEXT", "PREVIOUS", "TOGGLE_SHUFFLE", "CYCLE_REPEAT", "REQUEST_STATE"
+
+        "SEEK_TO" with "seek_position_ms" (Long)
+
+3. How "active_profile" Gets Called & Works + Possible Outputs
+Call Flow & Lifecycle
+
+    Profile Selection / App Active (DashBeatViewModel):
+
+        DashBeatViewModel.init continuously collects activeProfile (StateFlow<ProfileWithPlaylists?>).
+
+        Whenever the active profile changes (startup load, "Who's Listening?" tap, profile edit, or Bluetooth/automation switch), it calls aeroDashBridge.setActiveProfileInfo(name, seatLabel) and immediately calls playbackController.broadcastAeroDashStateNow().
+
+    Active Service & 1-Second Ticker (MediaPlaybackService):
+
+        On service startup, if currentActiveProfileName is blank, it loads the active profile from ProfilePlaybackStateStore + Room.
+
+        While exoPlayer.isPlaying is true, startAeroDashTicker calls aeroDashBridge.broadcastPlayerState(player) every 1 second.
+
+        broadcastPlayerState also fires immediately on onIsPlayingChanged, onMediaItemTransition, onPlaybackStateChanged, onShuffleModeEnabledChanged, onRepeatModeChanged, onAudioSessionIdChanged, seek events, and incoming REQUEST_STATE commands.
+
+    Cold Wake (AeroDashCommandReceiver):
+
+        If AeroDash sends "REQUEST_STATE" while MediaPlaybackService is stopped, AeroDashCommandReceiver uses goAsync(), reads the stored activeProfileId and matching profile row from Room, hydrates aeroDashBridge.setActiveProfileInfo(activeName, activeSeat), and dispatches ACTION_MUSIC_STATE with cached track/art state without needing to spin up the service.
+
+    Intent Construction (AeroDashBridge.buildMusicStateIntent):
+
+        sendStateBroadcast passes activeProfile and activeProfileSeat into buildMusicStateIntent(...). If !activeProfile.isNullOrBlank(), "active_profile" is attached to the Intent; otherwise it is omitted so receivers never get empty/fake placeholders.
+
+Exact Profile Names & Possible "active_profile" Outputs
+
+    Default United Cabin Profiles (ensureDefaultProfiles / "Restore 3 Seats"):
+
+        "Mom & Dad" (merges legacy "Mom" + "Dad" profiles, playlists, favorites, and rules into one Front Row profile) -> "active_profile_seat" = "Front Duo"
+
+        "JulianD" -> "active_profile_seat" = "Back Left"
+
+        "Ivan" -> "active_profile_seat" = "Back Right"
+
+    Custom User-Created Profiles:
+
+        Any custom DriverProfileEntity.name string created in the Profile Editor (e.g., "Alex", "Roadtrip"), paired with its selected "active_profile_seat" ("Front Duo", "Pilot", "Copilot", "Back Left", "Back Right", or "Cabin Guest").
+
+    No Active Profile (if user deletes all profiles via Delete Defaults and has not created a custom one):
+
+        The "active_profile" extra is omitted from the Intent (intent.getStringExtra("active_profile") == null).
+
+4. Cabin Profiles & Cockpit Automation Upgrades
+
+    Mom & Dad United: Combined into "Mom & Dad" (SeatPosition.FRONT_CABIN / "Front Duo") with migration preserving playlists, favorites, BT rules, and "Mom", "Dad", "Mom & Dad" USB folder resolution.
+
+ DashBeat has been updated with full AeroDash (com.aistudio.aerodash.launcher) integration (including "active_profile"), the united Mom & Dad front-row profile, and the compound logic automation studio (SINGLE, AND, OR, EITHER) across 12 triggers and 32 categorized actions, and compiled into a verified debug APK.
+1. Build, Tests & APK Output
+
+    Application ID (BuildConfig.APPLICATION_ID): com.aistudio.dashbeat.krmvpx
+
+    Target/Min SDK: minSdk = 26, targetSdk = 33 (Android 10 / API 29 head-unit safe; modern calls gated on Build.VERSION.SDK_INT)
+
+    Gradle Verification: :app:testDebugUnitTest and :app:assembleDebug passed (BUILD SUCCESSFUL).
+
+    Compiled Debug APK: DashBeat-headunit-debug.apk (also at app/build/outputs/apk/debug/app-debug.apk, 22 MB)
+
+2. AeroDash Integration Specification
+Manifest Declarations (AndroidManifest.xml)
+
+    <queries>: <package android:name="com.aistudio.aerodash.launcher" />
+
+    Foreground Media3 Service: MediaPlaybackService (android:exported="true", android:foregroundServiceType="mediaPlayback", DefaultMediaNotificationProvider on channel dashbeat_playback_channel, publishing live MediaMetadata including compressed JPEG artworkData, artworkUri, duration_ms, and PlaybackState actions).
+
+    Command Receiver: Exported AeroDashCommandReceiver (for background/cold wakes) paired with a dynamic receiver in MediaPlaybackService (deduplicated via isDynamicAeroDashReceiverActive) listening for com.aistudio.aerodash.ACTION_MUSIC_COMMAND.
+
+Outgoing Broadcast (DashBeat -> AeroDash)
+
+    Action: "com.aistudio.aerodash.ACTION_MUSIC_STATE"
+
+    Explicit Target Package: "com.aistudio.aerodash.launcher"
+
+    Extras:
+
+        "source_package" (String): "com.aistudio.dashbeat.krmvpx"
+
+        "title" (String)
+
+        "artist" (String)
+
+        "album" (String)
+
+        "is_playing" (Boolean)
+
+        "position_ms" (Long)
+
+        "duration_ms" (Long)
+
+        "shuffle_enabled" (Boolean)
+
+        "repeat_mode" (Int: 0 = OFF, 1 = ALL, 2 = ONE)
+
+        "next_title" (String, optional — next queue track title)
+
+        "audio_session_id" (Int, optional — ExoPlayer audioSessionId when > 0)
+
+        "album_art_bytes" (ByteArray, optional — compressed JPEG <= 150 KB, scaled <= 300x300 px)
+
+        "active_profile" (String, optional — active listener/cabin profile name)
+
+        "active_profile_seat" (String, optional — active cabin seat label)
+
+Incoming Command Broadcast (AeroDash -> DashBeat)
+
+    Action: "com.aistudio.aerodash.ACTION_MUSIC_COMMAND"
+
+    Extra "command" (String):
+
+        "PLAY_PAUSE", "PLAY", "PAUSE", "NEXT", "PREVIOUS", "TOGGLE_SHUFFLE", "CYCLE_REPEAT", "REQUEST_STATE"
+
+        "SEEK_TO" with "seek_position_ms" (Long)
+
+3. How "active_profile" Gets Called & Works + Possible Outputs
+Call Flow & Lifecycle
+
+    Profile Selection / App Active (DashBeatViewModel):
+
+        DashBeatViewModel.init continuously collects activeProfile (StateFlow<ProfileWithPlaylists?>).
+
+        Whenever the active profile changes (startup load, "Who's Listening?" tap, profile edit, or Bluetooth/automation switch), it calls aeroDashBridge.setActiveProfileInfo(name, seatLabel) and immediately calls playbackController.broadcastAeroDashStateNow().
+
+    Active Service & 1-Second Ticker (MediaPlaybackService):
+
+        On service startup, if currentActiveProfileName is blank, it loads the active profile from ProfilePlaybackStateStore + Room.
+
+        While exoPlayer.isPlaying is true, startAeroDashTicker calls aeroDashBridge.broadcastPlayerState(player) every 1 second.
+
+        broadcastPlayerState also fires immediately on onIsPlayingChanged, onMediaItemTransition, onPlaybackStateChanged, onShuffleModeEnabledChanged, onRepeatModeChanged, onAudioSessionIdChanged, seek events, and incoming REQUEST_STATE commands.
+
+    Cold Wake (AeroDashCommandReceiver):
+
+        If AeroDash sends "REQUEST_STATE" while MediaPlaybackService is stopped, AeroDashCommandReceiver uses goAsync(), reads the stored activeProfileId and matching profile row from Room, hydrates aeroDashBridge.setActiveProfileInfo(activeName, activeSeat), and dispatches ACTION_MUSIC_STATE with cached track/art state without needing to spin up the service.
+
+    Intent Construction (AeroDashBridge.buildMusicStateIntent):
+
+        sendStateBroadcast passes activeProfile and activeProfileSeat into buildMusicStateIntent(...). If !activeProfile.isNullOrBlank(), "active_profile" is attached to the Intent; otherwise it is omitted so receivers never get empty/fake placeholders.
+
+Exact Profile Names & Possible "active_profile" Outputs
+
+    Default United Cabin Profiles (ensureDefaultProfiles / "Restore 3 Seats"):
+
+        "Mom & Dad" (merges legacy "Mom" + "Dad" profiles, playlists, favorites, and rules into one Front Row profile) -> "active_profile_seat" = "Front Duo"
+
+        "JulianD" -> "active_profile_seat" = "Back Left"
+
+        "Ivan" -> "active_profile_seat" = "Back Right"
+
+    Custom User-Created Profiles:
+
+        Any custom DriverProfileEntity.name string created in the Profile Editor (e.g., "Alex", "Roadtrip"), paired with its selected "active_profile_seat" ("Front Duo", "Pilot", "Copilot", "Back Left", "Back Right", or "Cabin Guest").
+
+    No Active Profile (if user deletes all profiles via Delete Defaults and has not created a custom one):
+
+        The "active_profile" extra is omitted from the Intent (intent.getStringExtra("active_profile") == null).
+
+4. Cabin Profiles & Cockpit Automation Upgrades
+
+    Mom & Dad United: Combined into "Mom & Dad" (SeatPosition.FRONT_CABIN / "Front Duo") with migration preserving playlists, favorites, BT rules, and "Mom", "Dad", "Mom & Dad" USB folder resolution.
+
+    Compound Logic Automation Studio: Supports Condition A + Logic Gate (SINGLE, AND, OR, EITHER / XOR) + Condition B across 12 events (Bluetooth connect/nearby/disconnect, Ignition Wake, USB Mount/Remove, Headlights/Dimmer ON, Night Window 20:00–06:00, Morning Commute 06:00–10:30, Audio Focus Returned, Steering Wheel 3x Next, AeroDash Command) and 32 categorized consequences (profiles, queue/USB playback, EQ presets, speed multipliers, sleep timers, visualizer modes, TTS, and AeroDash sync), with per-rule A/B simulation buttons in Bluetooth Training Studio and a live AeroDash Car Launcher Bridge diagnostics card in Cockpit Settings

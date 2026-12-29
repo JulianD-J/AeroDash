@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">AeroDash Launcher</string>
+    <string name="speed_unit_kmh">km/h</string>
+    <string name="speed_unit_mph">mph</string>
+    <string name="tunnel_mode_active">Tunnel Mode Active</string>
+    <string name="light_mode_active">Day Glass Active</string>
+    <string name="dashbeat_app_name">DashBeat</string>
+    <string name="personalize_studio_title">Cockpit Studio</string>
+    <string name="equalizer_title">Cabin Audio DSP</string>
+    <string name="night_hud_mode">Night HUD</string>
+</resources>
