@@ -1,0 +1,88 @@
+name: Build and publish APK
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare signing
+        id: signing
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [[ -n "$ANDROID_KEYSTORE_BASE64" && -n "$ANDROID_KEYSTORE_PASSWORD" && -n "$ANDROID_KEY_PASSWORD" ]]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release-upload.jks"
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            echo "Using the configured release keystore." >> "$GITHUB_STEP_SUMMARY"
+          else
+            keytool -genkeypair \
+              -keystore "$GITHUB_WORKSPACE/debug.keystore" \
+              -storepass android \
+              -keypass android \
+              -alias androiddebugkey \
+              -dname "CN=Android Debug,O=Android,C=US" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            echo "Release signing secrets are not all configured; publishing a debug-key-signed APK. It cannot update an install signed with a different key." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Build signed release APK
+        if: steps.signing.outputs.release == 'true'
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/release-upload.jks
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon assembleRelease
+
+      - name: Build debug APK
+        if: steps.signing.outputs.release != 'true'
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Prepare release asset
+        id: apk
+        shell: bash
+        env:
+          RELEASE_SIGNED: ${{ steps.signing.outputs.release }}
+          VERSION: ${{ github.ref_name }}
+        run: |
+          if [[ "$RELEASE_SIGNED" == "true" ]]; then
+            source_apk="app/build/outputs/apk/release/app-release.apk"
+            build_type="release"
+          else
+            source_apk="app/build/outputs/apk/debug/app-debug.apk"
+            build_type="debug"
+          fi
+          asset="AeroDash-${VERSION}-${build_type}.apk"
+          cp "$source_apk" "$asset"
+          echo "path=$asset" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: ${{ steps.apk.outputs.path }}
