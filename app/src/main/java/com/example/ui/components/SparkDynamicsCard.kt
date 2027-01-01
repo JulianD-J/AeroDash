@@ -54,6 +54,7 @@ import com.example.ui.theme.AeroHeaderFont
 import com.example.ui.theme.SpeedGaugeDanger
 import com.example.ui.theme.contrastOn
 import com.example.util.glassmorphicSurface
+import com.example.util.tr
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
@@ -226,7 +227,7 @@ fun SparkDynamicsCard(
                     }
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = "SIMULATION BLOCKED > 50 KM/H",
+                        text = tr("SIMULATION BLOCKED > 50 KM/H", "SIMULACIÓN BLOQUEADA > 50 KM/H"),
                         fontFamily = AeroHeaderFont,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Black,
@@ -235,7 +236,10 @@ fun SparkDynamicsCard(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Hidden for driver safety at $speedKmh km/h. Road incline & Spark GT simulator resume below 50 km/h.",
+                        text = tr(
+                            "Hidden for driver safety at $speedKmh km/h. Road incline simulator resumes below 50 km/h.",
+                            "Oculto por seguridad a $speedKmh km/h. El simulador se reanuda debajo de 50 km/h."
+                        ),
                         fontFamily = AeroBodyFont,
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.80f),
@@ -273,7 +277,11 @@ fun SparkDynamicsCard(
                             )
                         }
                         Text(
-                            text = "SPARK DYNAMICS",
+                            text = if (state.hideSparkGtIcons) {
+                                tr("DRIVE DYNAMICS", "DINÁMICA DE MANEJO")
+                            } else {
+                                tr("SPARK DYNAMICS", "DINÁMICA SPARK")
+                            },
                             fontFamily = AeroHeaderFont,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Black,
@@ -297,9 +305,9 @@ fun SparkDynamicsCard(
                                 horizontalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 listOf(
-                                    MotionDirection.AUTO to "AUTO",
-                                    MotionDirection.FORWARD to "FWD",
-                                    MotionDirection.REVERSE to "REV"
+                                    MotionDirection.AUTO to tr("AUTO", "AUTO"),
+                                    MotionDirection.FORWARD to tr("FWD", "ADEL"),
+                                    MotionDirection.REVERSE to tr("REV", "REV")
                                 ).forEach { (dir, shortText) ->
                                     val selected = state.dynamicsDirectionOverride == dir
                                     val chipColor = if (selected) {
@@ -445,9 +453,9 @@ fun SparkDynamicsCard(
                             .padding(8.dp)
                     ) {
                         val gradeLabel = when {
-                            animatedPitchDeg > 1.5f -> "UPHILL +${String.format(Locale.US, "%.1f°", animatedPitchDeg)}"
-                            animatedPitchDeg < -1.5f -> "DOWN ${String.format(Locale.US, "%.1f°", animatedPitchDeg)}"
-                            else -> "LEVEL ${String.format(Locale.US, "%.1f°", animatedPitchDeg)}"
+                            animatedPitchDeg > 1.5f -> tr("UPHILL +${String.format(Locale.US, "%.1f°", animatedPitchDeg)}", "SUBIDA +${String.format(Locale.US, "%.1f°", animatedPitchDeg)}")
+                            animatedPitchDeg < -1.5f -> tr("DOWN ${String.format(Locale.US, "%.1f°", animatedPitchDeg)}", "BAJADA ${String.format(Locale.US, "%.1f°", animatedPitchDeg)}")
+                            else -> tr("LEVEL ${String.format(Locale.US, "%.1f°", animatedPitchDeg)}", "PLANO ${String.format(Locale.US, "%.1f°", animatedPitchDeg)}")
                         }
                         Column(modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)) {
                             Text(
@@ -458,7 +466,7 @@ fun SparkDynamicsCard(
                                 color = secondary
                             )
                             Text(
-                                text = "GRADE ${String.format(Locale.US, "%+.0f%%", gradePct)}",
+                                text = tr("GRADE ", "PEND. ") + String.format(Locale.US, "%+.0f%%", gradePct),
                                 fontFamily = AeroHeaderFont,
                                 fontSize = 8.sp,
                                 fontWeight = FontWeight.Bold,
@@ -481,17 +489,34 @@ fun SparkDynamicsCard(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.spark_gt),
-                                contentDescription = "Spark GT Roll Angle",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier
-                                    .size(width = 38.dp, height = 22.dp)
-                                    .graphicsLayer { rotationZ = animatedRollDeg.coerceIn(-25f, 25f) }
-                            )
+                            if (!state.hideSparkGtIcons) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.spark_gt),
+                                    contentDescription = "Spark GT Roll Angle",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .size(width = 38.dp, height = 22.dp)
+                                        .graphicsLayer { rotationZ = animatedRollDeg.coerceIn(-25f, 25f) }
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 36.dp, height = 22.dp)
+                                        .graphicsLayer { rotationZ = animatedRollDeg.coerceIn(-25f, 25f) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(3.dp)
+                                            .clip(CircleShape)
+                                            .background(accent)
+                                    )
+                                }
+                            }
                             Column {
                                 Text(
-                                    text = "BANK ${String.format(Locale.US, "%.1f°", abs(animatedRollDeg))}",
+                                    text = tr("BANK ", "INCL. ") + String.format(Locale.US, "%.1f°", abs(animatedRollDeg)),
                                     fontFamily = AeroDisplayFont,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Black,
@@ -499,9 +524,9 @@ fun SparkDynamicsCard(
                                 )
                                 Text(
                                     text = when {
-                                        animatedRollDeg > 2f -> "RIGHT LEAN"
-                                        animatedRollDeg < -2f -> "LEFT LEAN"
-                                        else -> "BALANCED"
+                                        animatedRollDeg > 2f -> tr("RIGHT LEAN", "DERECHA")
+                                        animatedRollDeg < -2f -> tr("LEFT LEAN", "IZQUIERDA")
+                                        else -> tr("BALANCED", "ESTABLE")
                                     },
                                     fontFamily = AeroHeaderFont,
                                     fontSize = 8.sp,
@@ -679,14 +704,31 @@ fun SparkDynamicsCard(
                                 }
                             }
 
-                            Image(
-                                painter = painterResource(id = R.drawable.spark_gt_side_right),
-                                contentDescription = "Spark GT Side Simulator",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier
-                                    .height(if (isCompact) 70.dp else 88.dp)
-                                    .width(if (isCompact) 148.dp else 188.dp)
-                            )
+                            if (!state.hideSparkGtIcons) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.spark_gt_side_right),
+                                    contentDescription = "Spark GT Side Simulator",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .height(if (isCompact) 70.dp else 88.dp)
+                                        .width(if (isCompact) 148.dp else 188.dp)
+                                )
+                            } else {
+                                CarSilhouetteCanvas(
+                                    silhouette = state.vehicleSilhouette,
+                                    accentColor = gearColor,
+                                    secondaryColor = secondary,
+                                    speedKmh = if (hasGpsMotion) speedKmh else if (state.dynamicsDirectionOverride != MotionDirection.AUTO) 22 else 0,
+                                    pitchDegrees = 0f,
+                                    isDarkTheme = isDark,
+                                    isBraking = animatedLonG < -0.15f,
+                                    isReverse = isReversing,
+                                    showRoadLines = false,
+                                    modifier = Modifier
+                                        .height(if (isCompact) 70.dp else 88.dp)
+                                        .width(if (isCompact) 148.dp else 188.dp)
+                                )
+                            }
                         }
                     }
 
@@ -765,35 +807,35 @@ fun SparkDynamicsCard(
                 ) {
                     val accel = attitude.longitudinalAccelMps2
                     val statusText = when {
-                        isReversing -> "REVERSE"
-                        !hasGpsMotion && state.dynamicsDirectionOverride == MotionDirection.AUTO -> "PARKED"
-                        accel > 1.2f -> "ACCEL"
-                        accel < -1.2f -> "BRAKE"
-                        else -> "CRUISE"
+                        isReversing -> tr("REVERSE", "REVERSA")
+                        !hasGpsMotion && state.dynamicsDirectionOverride == MotionDirection.AUTO -> tr("PARKED", "ESTAC.")
+                        accel > 1.2f -> tr("ACCEL", "ACEL.")
+                        accel < -1.2f -> tr("BRAKE", "FRENO")
+                        else -> tr("CRUISE", "CRUCERO")
                     }
                     val totalG = sqrt(animatedLatG * animatedLatG + animatedLonG * animatedLonG)
 
                     DynamicsMetricChip(
-                        label = "STATUS",
+                        label = tr("STATUS", "ESTADO"),
                         value = statusText,
                         color = gearColor,
                         modifier = Modifier.weight(1f)
                     )
                     DynamicsMetricChip(
-                        label = "PITCH",
+                        label = tr("PITCH", "CABECEO"),
                         value = String.format(Locale.US, "%+.1f°", animatedPitchDeg),
                         color = secondary,
                         modifier = Modifier.weight(1f)
                     )
                     DynamicsMetricChip(
-                        label = "G-LOAD",
+                        label = tr("G-LOAD", "FUERZA G"),
                         value = String.format(Locale.US, "%.2fG", totalG),
                         color = tertiary,
                         modifier = Modifier.weight(1f)
                     )
                     DynamicsMetricChip(
                         label = "IMU",
-                        value = if (attitude.hasLiveSamples) attitude.sensorSourceLabel else "NO SIGNAL",
+                        value = if (attitude.hasLiveSamples) attitude.sensorSourceLabel else tr("NO SIGNAL", "SIN SEÑAL"),
                         color = if (attitude.hasLiveSamples) Color(0xFF00E676) else Color(0xFFFFB300),
                         showLiveDot = attitude.hasLiveSamples,
                         modifier = Modifier.weight(1.1f)

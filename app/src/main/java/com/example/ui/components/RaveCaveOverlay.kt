@@ -176,7 +176,7 @@ fun RaveCaveOverlay(
                     ) {
                         Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("EXIT RAVE CAVE", fontFamily = AeroHeaderFont, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                        Text(com.example.util.aeroString(R.string.rave_exit), fontFamily = AeroHeaderFont, fontSize = 11.sp, fontWeight = FontWeight.Black)
                     }
                 }
 
@@ -186,19 +186,41 @@ fun RaveCaveOverlay(
                         .fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.spark_gt_side_right),
-                        contentDescription = "Spark GT Rave Show",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .fillMaxWidth(0.58f)
-                            .fillMaxHeight(0.62f)
-                            .graphicsLayer {
-                                val bounce = 1f + (avgEnergy - 0.3f) * 0.05f
-                                scaleX = bounce.coerceIn(0.96f, 1.08f)
-                                scaleY = bounce.coerceIn(0.96f, 1.08f)
-                            }
-                    )
+                    if (!state.hideSparkGtIcons) {
+                        Image(
+                            painter = painterResource(id = R.drawable.spark_gt_side_right),
+                            contentDescription = "Spark GT Rave Show",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxWidth(0.58f)
+                                .fillMaxHeight(0.62f)
+                                .graphicsLayer {
+                                    val bounce = 1f + (avgEnergy - 0.3f) * 0.05f
+                                    scaleX = bounce.coerceIn(0.96f, 1.08f)
+                                    scaleY = bounce.coerceIn(0.96f, 1.08f)
+                                }
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(136.dp)
+                                .graphicsLayer {
+                                    val bounce = 1f + (avgEnergy - 0.3f) * 0.14f
+                                    scaleX = bounce.coerceIn(0.92f, 1.16f)
+                                    scaleY = bounce.coerceIn(0.92f, 1.16f)
+                                }
+                                .clip(CircleShape)
+                                .background(accent.copy(alpha = 0.22f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.MusicNote,
+                                contentDescription = "Rave Show",
+                                tint = accent,
+                                modifier = Modifier.size(64.dp)
+                            )
+                        }
+                    }
                 }
 
                 Surface(

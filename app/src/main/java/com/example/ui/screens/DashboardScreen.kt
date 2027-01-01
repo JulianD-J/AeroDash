@@ -1,9 +1,13 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
+import android.provider.Settings
+import androidx.core.app.ActivityCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -52,6 +56,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
+import com.example.R
 import com.example.model.CockpitCardType
 import com.example.model.CockpitLayoutStyle
 import com.example.model.DashboardState
@@ -59,7 +64,9 @@ import com.example.model.WallpaperTheme
 import com.example.ui.components.*
 import com.example.ui.theme.AeroDashTheme
 import com.example.ui.theme.AeroHeaderFont
+import com.example.util.ProvideAeroLanguage
 import com.example.util.SystemHealthHelper
+import com.example.util.aeroString
 import com.example.viewmodel.DashboardViewModel
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
@@ -122,11 +129,47 @@ fun DashboardScreen(
         )
     }
 
+    var pendingVoiceTriggerAfterMicGrant by remember { mutableStateOf(false) }
+
     val micPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         hasMicPermission = granted
-        viewModel.onMicPermissionChanged(granted)
+        val act = context as? Activity
+        val permanentlyDenied = !granted && act != null &&
+            !ActivityCompat.shouldShowRequestPermissionRationale(act, Manifest.permission.RECORD_AUDIO)
+        viewModel.onMicPermissionChanged(granted, permanentlyDenied)
+        if (granted && pendingVoiceTriggerAfterMicGrant) {
+            pendingVoiceTriggerAfterMicGrant = false
+            viewModel.triggerManualVoiceCommand()
+        } else if (!granted) {
+            pendingVoiceTriggerAfterMicGrant = false
+        }
+    }
+
+    val launchVoiceWithPermissionCheck: () -> Unit = {
+        val grantedNow = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        hasMicPermission = grantedNow
+        if (!grantedNow) {
+            pendingVoiceTriggerAfterMicGrant = true
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        } else {
+            viewModel.onMicPermissionChanged(true)
+            viewModel.triggerManualVoiceCommand()
+        }
+    }
+
+    val openAppSettings: () -> Unit = {
+        try {
+            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.fromParts("package", context.packageName, null)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (_: Throwable) {}
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -149,7 +192,7 @@ fun DashboardScreen(
             needed += Manifest.permission.ACCESS_FINE_LOCATION
             needed += Manifest.permission.ACCESS_COARSE_LOCATION
         }
-        if (!hasMicPermission) {
+        if (uiState.assistantEnabled && !hasMicPermission) {
             needed += Manifest.permission.RECORD_AUDIO
         }
         if (needed.isNotEmpty()) {
@@ -177,41 +220,50 @@ fun DashboardScreen(
         )
     }
 
-    CompositionLocalProvider(LocalDensity provides scaledDensity) {
-        AeroDashTheme(
-            isDark = uiState.isDarkThemeActive,
-            dynamicColors = uiState.dynamicGlassColors
-        ) {
-            BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-                val isCompactHeight = maxHeight < 460.dp
-                val isNarrowWidth = maxWidth < 600.dp
-                val outerPadding = if (isCompactHeight) 8.dp else 14.dp
-                val itemSpacing = if (isCompactHeight) 8.dp else 12.dp
+    ProvideAeroLanguage(language = uiState.appLanguage) {
+        CompositionLocalProvider(LocalDensity provides scaledDensity) {
+            AeroDashTheme(
+                isDark = uiState.isDarkThemeActive,
+                dynamicColors = uiState.dynamicGlassColors
+            ) {
+                BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+                    val isCompactHeight = maxHeight < 460.dp
+                    val isNarrowWidth = maxWidth < 600.dp
+                    val outerPadding = if (isCompactHeight) 8.dp else 14.dp
+                    val itemSpacing = if (isCompactHeight) 8.dp else 12.dp
 
-                // 1. Wallpaper Background Layer
-                if (uiState.activeWallpaper == WallpaperTheme.CUSTOM_DEVICE && uiState.customWallpaperUri != null) {
-                    AsyncImage(
-                        model = uiState.customWallpaperUri,
-                        contentDescription = "Custom Device Wallpaper",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else if (uiState.activeWallpaper.drawableResId != 0) {
-                    Image(
-                        painter = painterResource(id = uiState.activeWallpaper.drawableResId),
-                        contentDescription = null,
-                        contentScale = if (uiState.activeWallpaper == WallpaperTheme.SPARK_GT) ContentScale.Fit else ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color(0xFF070B12))
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.background)
-                    )
-                }
+                    // 1. Wallpaper Background Layer (suppresses Spark GT photo when hideSparkGtIcons is active)
+                    val showSparkWallpaper = uiState.activeWallpaper == WallpaperTheme.SPARK_GT && !uiState.hideSparkGtIcons
+                    if (uiState.activeWallpaper == WallpaperTheme.CUSTOM_DEVICE && uiState.customWallpaperUri != null) {
+                        AsyncImage(
+                            model = uiState.customWallpaperUri,
+                            contentDescription = "Custom Device Wallpaper",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else if (uiState.activeWallpaper.drawableResId != 0 && (uiState.activeWallpaper != WallpaperTheme.SPARK_GT || showSparkWallpaper)) {
+                        Image(
+                            painter = painterResource(id = uiState.activeWallpaper.drawableResId),
+                            contentDescription = null,
+                            contentScale = if (uiState.activeWallpaper == WallpaperTheme.SPARK_GT) ContentScale.Fit else ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color(0xFF070B12))
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            MaterialTheme.colorScheme.background,
+                                            uiState.dynamicGlassColors.surfaceTint.copy(alpha = 0.85f)
+                                        )
+                                    )
+                                )
+                        )
+                    }
 
                 // 2. Atmospheric Scrim + Radial Ambient Accent Glow (keeps Dark Mode vibrant, never pure black)
                 val baseOverlay = if (uiState.isDarkThemeActive) {
@@ -287,13 +339,7 @@ fun DashboardScreen(
                             isNarrow = isNarrowWidth,
                             onCycleThemeMode = { viewModel.cycleThemeMode() },
                             onToggleNightDimmer = { viewModel.toggleNightDimmer() },
-                            onTriggerVoice = {
-                                if (!hasMicPermission) {
-                                    micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                } else {
-                                    viewModel.triggerManualVoiceCommand()
-                                }
-                            },
+                            onTriggerVoice = launchVoiceWithPermissionCheck,
                             onOpenPersonalizeStudio = { viewModel.setPersonalizeOpen(true) },
                             onOpenCardSelector = { viewModel.setCardSelectorOpen(true) },
                             onOpenAppDrawer = { viewModel.setAppDrawerOpen(true) },
@@ -332,7 +378,7 @@ fun DashboardScreen(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
-                                        text = "GPS permission needed for live speed, solar twilight & tunnel detection.",
+                                        text = aeroString(R.string.label_gps_banner),
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface
@@ -350,9 +396,15 @@ fun DashboardScreen(
                                     shape = RoundedCornerShape(10.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFB300)),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                                    modifier = Modifier.height(34.dp)
+                                    modifier = Modifier.height(38.dp)
                                 ) {
-                                    Text("ENABLE GPS", fontFamily = AeroHeaderFont, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                                    Text(
+                                        aeroString(R.string.label_enable_gps),
+                                        fontFamily = AeroHeaderFont,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.Black
+                                    )
                                 }
                             }
                         }
@@ -397,13 +449,7 @@ fun DashboardScreen(
                                 onToggleNightDimmer = { viewModel.toggleNightDimmer() },
                                 onEnableScreenClean = { viewModel.setScreenCleanMode(true) },
                                 onUnlockPassengerOverride = { viewModel.unlockPassengerOverride() },
-                                onTriggerVoice = {
-                                    if (!hasMicPermission) {
-                                        micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                    } else {
-                                        viewModel.triggerManualVoiceCommand()
-                                    }
-                                },
+                                onTriggerVoice = launchVoiceWithPermissionCheck,
                                 onOpenPersonalizeStudio = { viewModel.setPersonalizeOpen(true) },
                                 onOpenCardSelector = { viewModel.setCardSelectorOpen(true) },
                                 onOpenAppDrawer = { viewModel.setAppDrawerOpen(true) },
@@ -428,6 +474,8 @@ fun DashboardScreen(
                                     }
                                 },
                                 onDismissParkWatch = { viewModel.dismissParkWatchAlert() },
+                                onToggleSmartAutoZen = { viewModel.toggleSmartAutoZen() },
+                                onCycleSilhouette = { viewModel.cycleVehicleSilhouette() },
                                 modifier = pageModifier
                             )
                         } else if (isNarrowWidth) {
@@ -575,7 +623,7 @@ fun DashboardScreen(
                     onVoiceSensitivityCommit = { viewModel.commitVoiceSensitivity() },
                     onToggleVoiceTts = { viewModel.toggleVoiceTtsConfirmation() },
                     onSelectVoiceLocale = { viewModel.setVoiceLocaleMode(it) },
-                    onTestVoiceCommand = { viewModel.triggerManualVoiceCommand() },
+                    onTestVoiceCommand = launchVoiceWithPermissionCheck,
                     onTestTtsEngine = { viewModel.testVoiceTtsEngine() },
                     onOpenSpeedLimitDialog = { viewModel.setSpeedLimitDialogOpen(true) },
                     onOpenCardSelector = { viewModel.setCardSelectorOpen(true) },
@@ -594,6 +642,11 @@ fun DashboardScreen(
                     onOtaResetManifestUrl = { viewModel.resetOtaManifestUrl() },
                     onOtaClearCache = { viewModel.clearOtaCache() },
                     onOtaClearLogs = { viewModel.clearOtaLogs() },
+                    onSelectAppLanguage = { viewModel.setAppLanguage(it) },
+                    onToggleHideSparkGtIcons = { viewModel.toggleHideSparkGtIcons() },
+                    onSelectVehicleSilhouette = { viewModel.setVehicleSilhouette(it) },
+                    onToggleSmartAutoZen = { viewModel.toggleSmartAutoZen() },
+                    onToggleAssistantEnabled = { viewModel.toggleAssistantEnabled() },
                     onDismiss = { viewModel.setPersonalizeOpen(false) }
                 )
 
@@ -670,8 +723,13 @@ fun DashboardScreen(
                                     .clip(CircleShape)
                                     .background(Color(0xFF00E676))
                             )
+                            val greetingLabel = if (uiState.hideSparkGtIcons) {
+                                aeroString(R.string.label_ready_greeting_clean)
+                            } else {
+                                aeroString(R.string.label_ready_greeting_spark)
+                            }
                             Text(
-                                text = "SPARK GT READY · ${uiState.picoPlacaStatus.badgeText}",
+                                text = "$greetingLabel · ${uiState.picoPlacaStatus.badgeText}",
                                 fontFamily = AeroHeaderFont,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Black,
@@ -712,14 +770,19 @@ fun DashboardScreen(
                 )
 
                 // 13. Fullscreen Material 3 Expressive "Cole Assistant" Live Voice Overlay (Top Z-Order)
-                VoiceAssistantOverlay(
-                    voiceState = voiceUiState,
-                    dashboardState = uiState,
-                    onCancelSession = { viewModel.cancelVoiceSession() },
-                    onSubmitQuickCommand = { viewModel.submitQuickVoiceCommand(it) }
-                )
+                if (uiState.assistantEnabled) {
+                    VoiceAssistantOverlay(
+                        voiceState = voiceUiState,
+                        dashboardState = uiState,
+                        onCancelSession = { viewModel.cancelVoiceSession() },
+                        onSubmitQuickCommand = { viewModel.submitQuickVoiceCommand(it) },
+                        onRequestMicPermission = launchVoiceWithPermissionCheck,
+                        onOpenAppSettings = openAppSettings
+                    )
+                }
             }
         }
+    }
     }
 }
 

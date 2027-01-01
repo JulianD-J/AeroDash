@@ -45,7 +45,7 @@ class WakeWordBootReceiver : BroadcastReceiver() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 val prefs = PreferencesManager(context.applicationContext).preferencesFlow.first()
-                if (prefs.voiceWakeEnabled) {
+                if (prefs.assistantEnabled && prefs.voiceWakeEnabled) {
                     WakeWordService.startOrResume(context.applicationContext, prefs.voiceSensitivityThreshold)
                 }
             } finally {

@@ -34,9 +34,10 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Orchestrates Cole Assistant (Colediverti) single-owner voice pipeline + clickable quick commands:
- * LISTENING_WAKE_WORD -> CHIME_AND_DUCK -> LISTENING_COMMAND -> SPEAKING_TTS_RESPONSE -> LISTENING_WAKE_WORD.
- * Routes playback to DashBeat and navigation/cockpit actions directly to DashboardViewModel / Magic Earth.
+ * Thread-safe, crash-hardened Cole Assistant orchestrator:
+ * - Instant command execution on live partial transcripts (zero trailing-silence delay).
+ * - Safe try/catch barriers around TTS, AudioFocus, parsing, and cockpit callbacks.
+ * - Interactive categorized Help panel showing 220+ real commands.
  */
 object VoiceCommandHandler {
 
@@ -47,6 +48,7 @@ object VoiceCommandHandler {
 
     private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val sttGenerationCounter = AtomicLong(0L)
+    private val stateLock = Any()
 
     @Volatile
     private var appContext: Context? = null
@@ -60,8 +62,15 @@ object VoiceCommandHandler {
     @Volatile
     private var pendingSttDeferred: CompletableDeferred<String?>? = null
 
+    @Volatile
+    private var lastExecutableCommandText: String? = null
+
+    @Volatile
     private var tts: TextToSpeech? = null
+
+    @Volatile
     private var isTtsReady = false
+
     private var activeFocusRequest: AudioFocusRequest? = null
     private var volumeActionCallback: ((ParsedVoiceCommand) -> Unit)? = null
     private var cockpitActionCallback: ((ParsedVoiceCommand) -> String?)? = null
@@ -71,21 +80,21 @@ object VoiceCommandHandler {
         onVolumeCommand: ((ParsedVoiceCommand) -> Unit)? = null,
         onCockpitAction: ((ParsedVoiceCommand) -> String?)? = null
     ) {
-        appContext = context.applicationContext
-        if (onVolumeCommand != null) {
-            volumeActionCallback = onVolumeCommand
-        }
-        if (onCockpitAction != null) {
-            cockpitActionCallback = onCockpitAction
+        val ctx = context.applicationContext
+        appContext = ctx
+        if (onVolumeCommand != null) volumeActionCallback = onVolumeCommand
+        if (onCockpitAction != null) cockpitActionCallback = onCockpitAction
+
+        VoiceAssistantBus.updateState {
+            it.copy(totalCommandCount = VoiceCommandCatalog.totalCount)
         }
         if (tts == null) {
-            mainScope.launch {
-                initTts(context.applicationContext)
-            }
+            mainScope.launch { initTts(ctx) }
         }
     }
 
     private fun initTts(context: Context) {
+        if (tts != null) return
         try {
             tts = TextToSpeech(context) { status ->
                 isTtsReady = status == TextToSpeech.SUCCESS
@@ -97,135 +106,155 @@ object VoiceCommandHandler {
                 VoiceAssistantBus.updateState {
                     it.copy(defaultTtsEngine = engineName.ifBlank { "System Default" })
                 }
-                Log.i(TAG, "Default TTS engine initialized: $engineName (ready=$isTtsReady)")
+                Log.i(TAG, "TTS ready=$isTtsReady engine=$engineName")
             }
         } catch (t: Throwable) {
-            Log.w(TAG, "TTS initialization failed: ${t.message}")
+            Log.w(TAG, "TTS init failed safely: ${t.message}")
             isTtsReady = false
         }
     }
 
     fun onWakeWordDetected(context: Context, event: WakeWordEvent) {
-        init(context)
-        startAssistantSession(context.applicationContext, event.tag)
+        try {
+            if (!VoiceAssistantBus.uiState.value.isEnabled) return
+            val ctx = context.applicationContext
+            init(ctx)
+            mainScope.launch { startAssistantSession(ctx, event.tag) }
+        } catch (t: Throwable) {
+            Log.w(TAG, "Wake word handoff guarded: ${t.message}")
+        }
     }
 
     fun triggerManualCommand(context: Context, tag: String = "@HEY_COLE") {
-        init(context)
+        val ctx = context.applicationContext
+        init(ctx)
         val hasMic = ContextCompat.checkSelfPermission(
-            context,
+            ctx,
             Manifest.permission.RECORD_AUDIO
         ) == PackageManager.PERMISSION_GRANTED
 
         VoiceAssistantBus.setMicPermission(hasMic)
-        if (hasMic) {
-            WakeWordService.prepareMutedHalForCommand(context.applicationContext)
+        if (hasMic && VoiceAssistantBus.uiState.value.isEnabled) {
+            WakeWordService.prepareMutedHalForCommand(ctx)
         }
-        startAssistantSession(context.applicationContext, tag)
+        startAssistantSession(ctx, tag)
     }
 
-    /**
-     * Allows tapping quick-command chips inside Cole Overlay (great when emulator mic is muted!).
-     */
+    fun openHelpPanel(context: Context, categoryId: String = "ALL") {
+        val ctx = context.applicationContext
+        init(ctx)
+        activeSessionJob?.cancel()
+        cancelPendingStt()
+        WakeWordService.parkMutedHalWarm()
+        VoiceAssistantBus.updateState {
+            it.copy(
+                isOverlayVisible = true,
+                isHelpPanelVisible = true,
+                helpCategoryFilter = categoryId,
+                activeWakeTag = "@HELP",
+                totalCommandCount = VoiceCommandCatalog.totalCount,
+                errorMessage = null
+            )
+        }
+    }
+
+    fun setHelpCategory(categoryId: String) {
+        VoiceAssistantBus.updateState { it.copy(helpCategoryFilter = categoryId) }
+    }
+
     fun submitTextCommand(context: Context, rawText: String) {
-        init(context)
+        val ctx = context.applicationContext
+        init(ctx)
         activeSessionJob?.cancel()
         cancelPendingStt()
         activeSessionJob = mainScope.launch {
+            var keepOverlayOpen = false
             try {
                 WakeWordService.parkMutedHalWarm()
-                requestTransientDuckFocus(context.applicationContext)
-                DashBeatBridge.sendVoiceDuck(context.applicationContext, 0.15f)
-                processTranscriptAndSpeak(context.applicationContext, rawText)
+                requestTransientDuckFocus(ctx)
+                DashBeatBridge.sendVoiceDuck(ctx, 0.15f)
+                keepOverlayOpen = processTranscriptAndSpeak(ctx, rawText)
             } catch (t: Throwable) {
-                Log.w(TAG, "Text command failed: ${t.message}")
+                Log.w(TAG, "Text command failed safely: ${t.message}")
             } finally {
                 cancelPendingStt()
-                WakeWordService.parkMutedHalWarm()
-                releaseAudioFocusAndUnduck(context.applicationContext)
-                VoiceAssistantBus.updateState {
-                    it.copy(
-                        isOverlayVisible = false,
-                        micRmsLevel = 0f,
-                        state = if (it.isEnabled && it.hasMicPermission) {
-                            VoiceAssistantState.LISTENING_WAKE_WORD
-                        } else {
-                            VoiceAssistantState.DISABLED
-                        }
-                    )
+                releaseAudioFocusAndUnduck(ctx)
+                if (!keepOverlayOpen) {
+                    closeOverlayToStandby(ctx)
+                } else {
+                    VoiceAssistantBus.updateState {
+                        it.copy(
+                            isOverlayVisible = true,
+                            isHelpPanelVisible = true,
+                            micRmsLevel = 0f,
+                            state = if (it.isEnabled && it.hasMicPermission) {
+                                VoiceAssistantState.LISTENING_WAKE_WORD
+                            } else {
+                                VoiceAssistantState.DISABLED
+                            }
+                        )
+                    }
+                    resumeOrParkWakeService(ctx)
                 }
-                resumeOrParkWakeService(context.applicationContext)
             }
         }
     }
 
     fun onSttResultReady(generationId: Long, transcript: String) {
-        if (generationId == pendingSttGenerationId) {
-            val deferred = pendingSttDeferred
-            if (deferred != null && !deferred.isCompleted) {
-                deferred.complete(transcript.trim().takeIf { it.isNotBlank() })
+        synchronized(stateLock) {
+            if (generationId == pendingSttGenerationId) {
+                val deferred = pendingSttDeferred
+                if (deferred != null && !deferred.isCompleted) {
+                    deferred.complete(transcript.trim().takeIf { it.isNotBlank() })
+                }
             }
         }
     }
 
     fun cancelActiveSession(context: Context) {
+        val ctx = context.applicationContext
         mainScope.launch {
             activeSessionJob?.cancel()
             activeSessionJob = null
             cancelPendingStt()
             WakeWordService.parkMutedHalWarm()
             try { tts?.stop() } catch (_: Throwable) {}
-            releaseAudioFocusAndUnduck(context.applicationContext)
-            VoiceAssistantBus.updateState {
-                it.copy(
-                    isOverlayVisible = false,
-                    micRmsLevel = 0f,
-                    partialTranscript = "",
-                    state = if (it.isEnabled && it.hasMicPermission) {
-                        VoiceAssistantState.LISTENING_WAKE_WORD
-                    } else {
-                        VoiceAssistantState.DISABLED
-                    }
-                )
-            }
-            resumeOrParkWakeService(context.applicationContext)
+            releaseAudioFocusAndUnduck(ctx)
+            closeOverlayToStandby(ctx)
         }
     }
 
     fun testTtsEngine(context: Context) {
-        init(context)
+        val ctx = context.applicationContext
+        init(ctx)
         mainScope.launch {
-            val lang = when (VoiceAssistantBus.uiState.value.localeMode) {
-                VoiceLocaleMode.ENGLISH_US -> "en"
-                else -> "es"
+            try {
+                val lang = when (VoiceAssistantBus.uiState.value.localeMode) {
+                    VoiceLocaleMode.ENGLISH_US -> "en"
+                    else -> "es"
+                }
+                val sample = if (lang == "es") "Cole Assistant listo" else "Cole Assistant ready"
+                WakeWordService.parkMutedHalWarm()
+                requestTransientDuckFocus(ctx)
+                DashBeatBridge.sendVoiceDuck(ctx, 0.15f)
+                VoiceAssistantBus.updateState {
+                    it.copy(
+                        isOverlayVisible = true,
+                        isHelpPanelVisible = false,
+                        activeWakeTag = "TTS TEST",
+                        parsedActionLabel = "ENGINE: ${it.defaultTtsEngine}",
+                        ttsResponseText = sample,
+                        state = VoiceAssistantState.SPEAKING_TTS_RESPONSE
+                    )
+                }
+                speakAndAwaitDone(sample, lang)
+                delay(450L)
+            } catch (t: Throwable) {
+                Log.w(TAG, "TTS test guarded: ${t.message}")
+            } finally {
+                releaseAudioFocusAndUnduck(ctx)
+                closeOverlayToStandby(ctx)
             }
-            val sample = if (lang == "es") "Cole Assistant listo" else "Cole Assistant ready"
-            WakeWordService.parkMutedHalWarm()
-            requestTransientDuckFocus(context.applicationContext)
-            DashBeatBridge.sendVoiceDuck(context.applicationContext, 0.15f)
-            VoiceAssistantBus.updateState {
-                it.copy(
-                    isOverlayVisible = true,
-                    activeWakeTag = "TTS TEST",
-                    parsedActionLabel = "ENGINE CHECK: ${it.defaultTtsEngine}",
-                    ttsResponseText = sample,
-                    state = VoiceAssistantState.SPEAKING_TTS_RESPONSE
-                )
-            }
-            speakAndAwaitDone(sample, lang)
-            delay(550L)
-            releaseAudioFocusAndUnduck(context.applicationContext)
-            VoiceAssistantBus.updateState {
-                it.copy(
-                    isOverlayVisible = false,
-                    state = if (it.isEnabled && it.hasMicPermission) {
-                        VoiceAssistantState.LISTENING_WAKE_WORD
-                    } else {
-                        VoiceAssistantState.DISABLED
-                    }
-                )
-            }
-            resumeOrParkWakeService(context.applicationContext)
         }
     }
 
@@ -233,13 +262,16 @@ object VoiceCommandHandler {
         activeSessionJob?.cancel()
         cancelPendingStt()
         activeSessionJob = mainScope.launch {
+            var keepOverlayOpen = false
             try {
-                if (VoiceAssistantBus.uiState.value.hasMicPermission) {
+                val hasMic = VoiceAssistantBus.uiState.value.hasMicPermission
+                if (hasMic && VoiceAssistantBus.uiState.value.isEnabled) {
                     WakeWordService.prepareMutedHalForCommand(context)
                 }
                 VoiceAssistantBus.updateState {
                     it.copy(
                         isOverlayVisible = true,
+                        isHelpPanelVisible = false,
                         activeWakeTag = wakeTag,
                         state = VoiceAssistantState.CHIME_AND_DUCK,
                         partialTranscript = "",
@@ -247,18 +279,32 @@ object VoiceCommandHandler {
                         parsedActionLabel = "",
                         ttsResponseText = "",
                         errorMessage = null,
-                        micRmsLevel = 0.25f
+                        micRmsLevel = if (hasMic) 0.25f else 0.08f
                     )
+                }
+
+                if (!hasMic) {
+                    val isEs = VoiceAssistantBus.uiState.value.localeMode != VoiceLocaleMode.ENGLISH_US
+                    VoiceAssistantBus.updateState {
+                        it.copy(
+                            state = VoiceAssistantState.PERMISSION_REQUIRED,
+                            parsedActionLabel = if (isEs) "PERMISO DE MICRÓFONO REQUERIDO" else "MICROPHONE PERMISSION NEEDED",
+                            ttsResponseText = if (isEs) "Toca Permitir micrófono o usa los comandos rápidos" else "Tap Grant Mic or use quick commands"
+                        )
+                    }
+                    // Keep overlay open so user can grant permission or tap help/quick chips
+                    keepOverlayOpen = true
+                    return@launch
                 }
 
                 requestTransientDuckFocus(context)
                 DashBeatBridge.sendVoiceDuck(context, 0.15f)
                 playActivationChime()
-                delay(220L)
+                delay(120L)
 
                 var waitAttempts = 0
-                while (!WakeWordService.isAudioHalAndSttReady() && waitAttempts < 22) {
-                    delay(100L)
+                while (!WakeWordService.isAudioHalAndSttReady() && waitAttempts < 32) {
+                    delay(50L)
                     waitAttempts++
                 }
 
@@ -267,52 +313,103 @@ object VoiceCommandHandler {
                 WakeWordService.parkMutedHalWarm()
 
                 if (transcript.isNullOrBlank()) {
-                    val localeMode = VoiceAssistantBus.uiState.value.localeMode
-                    val replyLang = if (localeMode == VoiceLocaleMode.ENGLISH_US) "en" else "es"
-                    val replyText = if (replyLang == "es") "Toca un comando o intenta de nuevo" else "Tap a quick chip or try again"
+                    val isEs = VoiceAssistantBus.uiState.value.localeMode != VoiceLocaleMode.ENGLISH_US
                     VoiceAssistantBus.updateState {
                         it.copy(
-                            finalTranscript = "(ready — tap a chip or speak)",
-                            parsedActionLabel = "NO SPEECH DETECTED",
-                            ttsResponseText = replyText
+                            finalTranscript = if (isEs) "(sin voz detectada)" else "(no speech detected)",
+                            parsedActionLabel = if (isEs) "ESPERANDO COMANDO" else "NO SPEECH DETECTED",
+                            ttsResponseText = if (isEs) "Toca un comando rápido o Ayuda" else "Tap a quick chip or Help"
                         )
                     }
                     playSoftErrorTone()
                     VoiceAssistantBus.setAssistantState(VoiceAssistantState.SPEAKING_TTS_RESPONSE)
-                    delay(900L)
+                    delay(850L)
                 } else {
-                    processTranscriptAndSpeak(context, transcript)
+                    keepOverlayOpen = processTranscriptAndSpeak(context, transcript)
                 }
             } catch (t: Throwable) {
-                Log.w(TAG, "Voice session interrupted: ${t.message}")
+                Log.w(TAG, "Voice session interrupted safely: ${t.message}")
             } finally {
                 cancelPendingStt()
                 WakeWordService.parkMutedHalWarm()
                 releaseAudioFocusAndUnduck(context)
-                VoiceAssistantBus.updateState {
-                    it.copy(
-                        isOverlayVisible = false,
-                        micRmsLevel = 0f,
-                        state = if (it.isEnabled && it.hasMicPermission) {
-                            VoiceAssistantState.LISTENING_WAKE_WORD
-                        } else {
-                            VoiceAssistantState.DISABLED
-                        }
-                    )
+                if (!keepOverlayOpen) {
+                    closeOverlayToStandby(context)
+                } else {
+                    VoiceAssistantBus.updateState {
+                        it.copy(micRmsLevel = 0f)
+                    }
                 }
-                resumeOrParkWakeService(context)
             }
         }
     }
 
-    private suspend fun processTranscriptAndSpeak(context: Context, transcript: String) {
+    private fun closeOverlayToStandby(context: Context) {
+        VoiceAssistantBus.updateState {
+            it.copy(
+                isOverlayVisible = false,
+                isHelpPanelVisible = false,
+                micRmsLevel = 0f,
+                partialTranscript = "",
+                state = if (it.isEnabled && it.hasMicPermission) {
+                    VoiceAssistantState.LISTENING_WAKE_WORD
+                } else if (!it.hasMicPermission && it.isEnabled) {
+                    VoiceAssistantState.PERMISSION_REQUIRED
+                } else {
+                    VoiceAssistantState.DISABLED
+                }
+            )
+        }
+        resumeOrParkWakeService(context)
+    }
+
+    private suspend fun processTranscriptAndSpeak(context: Context, transcript: String): Boolean {
         val localeMode = VoiceAssistantBus.uiState.value.localeMode
-        val parsed = VoiceCommandParser.parse(transcript, localeMode)
-        val replyLang = parsed.language
-        val (ttsMsg, actionBadge, dashCmdLabel) = executeCommand(context, parsed)
+        val parsed = try {
+            VoiceCommandParser.parse(transcript, localeMode)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Parse error guarded: ${t.message}")
+            ParsedVoiceCommand.Unknown(transcript, if (localeMode == VoiceLocaleMode.ENGLISH_US) "en" else "es")
+        }
+
+        // Support RepeatLastCommand cleanly
+        val effectiveCmd = if (parsed is ParsedVoiceCommand.RepeatLastCommand) {
+            val prev = lastExecutableCommandText
+            if (prev != null) {
+                VoiceCommandParser.parse(prev, localeMode)
+            } else {
+                parsed
+            }
+        } else {
+            if (parsed !is ParsedVoiceCommand.Unknown && parsed !is ParsedVoiceCommand.ShowHelp) {
+                lastExecutableCommandText = transcript
+            }
+            parsed
+        }
+
+        val replyLang = effectiveCmd.language
+        val (ttsMsg, actionBadge, dashCmdLabel) = try {
+            executeCommand(context, effectiveCmd)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Command execution guarded: ${t.message}")
+            val errEs = replyLang == "es"
+            Triple(
+                if (errEs) "No pude ejecutar ese comando" else "Couldn't run that command",
+                "COMMAND GUARDED",
+                "ERR"
+            )
+        }
+
+        val isHelpOpen = effectiveCmd is ParsedVoiceCommand.ShowHelp && effectiveCmd.show
         VoiceAssistantBus.updateState {
             it.copy(
                 isOverlayVisible = true,
+                isHelpPanelVisible = isHelpOpen,
+                helpCategoryFilter = if (isHelpOpen && effectiveCmd is ParsedVoiceCommand.ShowHelp) {
+                    effectiveCmd.categoryId
+                } else {
+                    it.helpCategoryFilter
+                },
                 finalTranscript = transcript,
                 partialTranscript = transcript,
                 parsedActionLabel = actionBadge,
@@ -324,25 +421,30 @@ object VoiceCommandHandler {
         if (VoiceAssistantBus.uiState.value.ttsConfirmationEnabled) {
             speakAndAwaitDone(ttsMsg, replyLang)
         } else {
-            delay(500L)
+            delay(380L)
         }
-        delay(350L)
+        if (!isHelpOpen) {
+            delay(250L)
+        }
+        return isHelpOpen
     }
 
     private suspend fun listenWithSherpaStt(): String? {
         val genId = sttGenerationCounter.incrementAndGet()
         val deferred = CompletableDeferred<String?>()
-        pendingSttGenerationId = genId
-        pendingSttDeferred = deferred
+        synchronized(stateLock) {
+            pendingSttGenerationId = genId
+            pendingSttDeferred = deferred
+        }
 
         val switched = WakeWordService.enterSttCommand(genId)
         if (!switched) {
-            Log.w(TAG, "AudioRecord HAL / OnlineRecognizer not ready — waiting briefly for chip tap")
-            delay(2_200L)
+            Log.w(TAG, "STT recognizer still warming — brief fallback window for quick chips")
+            delay(1_800L)
             return null
         }
 
-        val result = withTimeoutOrNull(COMMAND_TIMEOUT_MS + 400L) {
+        val result = withTimeoutOrNull(COMMAND_TIMEOUT_MS + 350L) {
             deferred.await()
         } ?: WakeWordService.currentPartialTranscript().takeIf { it.isNotBlank() }
 
@@ -350,10 +452,13 @@ object VoiceCommandHandler {
     }
 
     private fun cancelPendingStt() {
-        val def = pendingSttDeferred
-        pendingSttDeferred = null
+        val def = synchronized(stateLock) {
+            val d = pendingSttDeferred
+            pendingSttDeferred = null
+            d
+        }
         if (def != null && !def.isCompleted) {
-            def.cancel()
+            try { def.cancel() } catch (_: Throwable) {}
         }
     }
 
@@ -368,6 +473,25 @@ object VoiceCommandHandler {
                 val combinedMsg = results.joinToString(" · ") { it.first }
                 val combinedBadge = results.joinToString(" + ") { it.second.substringAfter("-> ").trim() }
                 Triple(combinedMsg, "CHAIN -> $combinedBadge", "MULTI (${results.size})")
+            }
+
+            is ParsedVoiceCommand.ShowHelp -> {
+                if (cmd.show) {
+                    val count = VoiceCommandCatalog.totalCount
+                    val msg = if (es) "Aquí tienes $count comandos. Toca cualquiera para usarlo." else "Showing $count commands. Tap any to run it."
+                    Triple(msg, "HELP · ${cmd.categoryId} ($count)", "HELP")
+                } else {
+                    Triple(if (es) "Ayuda cerrada" else "Help closed", "HELP CLOSED", "HELP_CLOSE")
+                }
+            }
+
+            is ParsedVoiceCommand.RepeatLastCommand -> {
+                Triple(if (es) "Aún no hay comando previo" else "No previous command yet", "REPEAT", "REPEAT")
+            }
+
+            is ParsedVoiceCommand.DisableAssistant -> {
+                val custom = cockpitActionCallback?.invoke(cmd)
+                Triple(custom ?: if (es) "Desactivando Cole Assistant" else "Disabling Cole Assistant", "ASSISTANT -> OFF", "ASSISTANT_OFF")
             }
 
             is ParsedVoiceCommand.PlayResume -> {
@@ -390,16 +514,37 @@ object VoiceCommandHandler {
                 Triple(if (es) "Anterior" else "Previous", "DASHBEAT -> PREVIOUS", DashBeatBridge.CMD_PREVIOUS)
             }
 
+            is ParsedVoiceCommand.RestartTrack -> {
+                DashBeatBridge.seekTo(context, 0L)
+                Triple(if (es) "Reiniciando canción" else "Restarting track", "DASHBEAT -> RESTART", "SEEK_0")
+            }
+
+            is ParsedVoiceCommand.SeekRelative -> {
+                val curPos = DashBeatBridge.state.value.positionMs
+                val dur = DashBeatBridge.state.value.durationMs
+                val target = (curPos + cmd.deltaMs).coerceAtLeast(0L).let {
+                    if (dur > 0L) it.coerceAtMost(dur) else it
+                }
+                DashBeatBridge.seekTo(context, target)
+                val sec = kotlin.math.abs(cmd.deltaMs / 1000L)
+                val msg = if (cmd.deltaMs >= 0) {
+                    if (es) "Adelantando $sec segundos" else "Forward $sec seconds"
+                } else {
+                    if (es) "Retrocediendo $sec segundos" else "Back $sec seconds"
+                }
+                Triple(msg, "DASHBEAT -> SEEK ${if (cmd.deltaMs >= 0) "+" else "-"}${sec}s", "SEEK")
+            }
+
             is ParsedVoiceCommand.VolumeUp -> {
                 DashBeatBridge.stepVolume(context, +2)
                 volumeActionCallback?.invoke(cmd)
-                Triple(if (es) "Subiendo" else "Volume up", "DASHBEAT -> VOLUME UP", DashBeatBridge.CMD_VOLUME_UP)
+                Triple(if (es) "Subiendo volumen" else "Volume up", "DASHBEAT -> VOLUME UP", DashBeatBridge.CMD_VOLUME_UP)
             }
 
             is ParsedVoiceCommand.VolumeDown -> {
                 DashBeatBridge.stepVolume(context, -2)
                 volumeActionCallback?.invoke(cmd)
-                Triple(if (es) "Bajando" else "Volume down", "DASHBEAT -> VOLUME DOWN", DashBeatBridge.CMD_VOLUME_DOWN)
+                Triple(if (es) "Bajando volumen" else "Volume down", "DASHBEAT -> VOLUME DOWN", DashBeatBridge.CMD_VOLUME_DOWN)
             }
 
             is ParsedVoiceCommand.Mute -> {
@@ -417,8 +562,8 @@ object VoiceCommandHandler {
             is ParsedVoiceCommand.SetVolumePercent -> {
                 DashBeatBridge.setVolume(context, cmd.percent / 100f)
                 volumeActionCallback?.invoke(cmd)
-                val msg = if (es) "Volumen ${cmd.percent}%" else "Volume ${cmd.percent}%"
-                Triple(msg, "DASHBEAT -> VOLUME ${cmd.percent}%", "${DashBeatBridge.CMD_SET_VOLUME} (${cmd.percent}%)")
+                val msg = if (es) "Volumen ${cmd.percent} por ciento" else "Volume ${cmd.percent} percent"
+                Triple(msg, "VOLUME -> ${cmd.percent}%", "${DashBeatBridge.CMD_SET_VOLUME} (${cmd.percent}%)")
             }
 
             is ParsedVoiceCommand.ToggleShuffle -> {
@@ -431,12 +576,23 @@ object VoiceCommandHandler {
                 Triple(if (es) "Modo repetir" else "Repeat mode", "DASHBEAT -> REPEAT", DashBeatBridge.CMD_CYCLE_REPEAT)
             }
 
+            is ParsedVoiceCommand.SetEqPreset -> {
+                val custom = cockpitActionCallback?.invoke(cmd)
+                Triple(custom ?: if (es) "Ecualizador ${cmd.preset.title}" else "EQ ${cmd.preset.title}", "EQ -> ${cmd.preset.name}", "EQ")
+            }
+
+            is ParsedVoiceCommand.SetBassBoost -> {
+                val custom = cockpitActionCallback?.invoke(cmd)
+                val pct = cmd.strength / 10
+                Triple(custom ?: if (es) "Bajos al $pct por ciento" else "Bass boost $pct%", "BASS -> $pct%", "BASS_BOOST")
+            }
+
             is ParsedVoiceCommand.NavigateDestination -> {
                 val customReply = cockpitActionCallback?.invoke(cmd)
                 val defaultMsg = when (cmd.presetKind) {
                     NavPresetKind.HOME -> if (es) "Ruta a casa en Magic Earth" else "Routing home in Magic Earth"
                     NavPresetKind.WORK -> if (es) "Ruta al trabajo" else "Routing to work"
-                    NavPresetKind.PARKING_PIN -> if (es) "Volviendo al parqueo" else "Routing back to parked Spark GT"
+                    NavPresetKind.PARKING_PIN -> if (es) "Volviendo al parqueo" else "Routing back to parked car"
                     NavPresetKind.GAS_STATION -> if (es) "Buscando gasolina cerca" else "Finding nearby gas station"
                     NavPresetKind.PARKING_LOT -> if (es) "Buscando parqueadero" else "Finding parking"
                     NavPresetKind.COFFEE -> if (es) "Buscando café cerca" else "Finding coffee nearby"
@@ -447,29 +603,107 @@ object VoiceCommandHandler {
             }
 
             is ParsedVoiceCommand.SwitchDriveMood -> {
-                val customReply = cockpitActionCallback?.invoke(cmd)
-                val msg = customReply ?: if (es) "Modo ${cmd.mood.label}" else "${cmd.mood.label} mood active"
-                Triple(msg, "COCKPIT -> ${cmd.mood.label}", "MOOD -> ${cmd.mood.label}")
+                val custom = cockpitActionCallback?.invoke(cmd)
+                Triple(custom ?: if (es) "Modo ${cmd.mood.label}" else "${cmd.mood.label} mood", "MOOD -> ${cmd.mood.label}", "MOOD")
             }
 
             is ParsedVoiceCommand.ToggleNightMode -> {
-                cockpitActionCallback?.invoke(cmd)
-                val msg = if (cmd.dark) {
-                    if (es) "Modo nocturno activo" else "Night mode active"
-                } else {
-                    if (es) "Modo día activo" else "Day mode active"
-                }
-                Triple(msg, "THEME -> ${if (cmd.dark) "NIGHT" else "DAY"}", "THEME")
+                val custom = cockpitActionCallback?.invoke(cmd)
+                Triple(
+                    custom ?: if (cmd.dark) { if (es) "Modo noche" else "Night mode" } else { if (es) "Modo día" else "Day mode" },
+                    "THEME -> ${if (cmd.dark) "NIGHT" else "DAY"}",
+                    "THEME"
+                )
+            }
+
+            is ParsedVoiceCommand.SetThemeMode -> {
+                val custom = cockpitActionCallback?.invoke(cmd)
+                Triple(custom ?: if (es) "Tema actualizado" else "Theme updated", "THEME -> ${cmd.mode.name}", "THEME")
+            }
+
+            is ParsedVoiceCommand.SetLayoutStyle -> {
+                val custom = cockpitActionCallback?.invoke(cmd)
+                Triple(custom ?: if (es) "Vista actualizada" else "Layout switched", "LAYOUT -> ${cmd.style.shortLabel}", "LAYOUT")
+            }
+
+            is ParsedVoiceCommand.NavigatePage -> {
+                val custom = cockpitActionCallback?.invoke(cmd)
+                Triple(custom ?: if (es) "Cambiando de página" else "Switching page", "PAGE", "PAGE")
+            }
+
+            is ParsedVoiceCommand.SetGaugeSkin -> {
+                val custom = cockpitActionCallback?.invoke(cmd)
+                Triple(custom ?: if (es) "Reloj ${cmd.skin.title}" else "Gauge ${cmd.skin.title}", "GAUGE -> ${cmd.skin.name}", "GAUGE")
+            }
+
+            is ParsedVoiceCommand.SetGlassStyle -> {
+                val custom = cockpitActionCallback?.invoke(cmd)
+                Triple(custom ?: if (es) "Cristal ${cmd.style.title}" else "Glass ${cmd.style.title}", "GLASS -> ${cmd.style.name}", "GLASS")
+            }
+
+            is ParsedVoiceCommand.SetAccentPreset -> {
+                val custom = cockpitActionCallback?.invoke(cmd)
+                Triple(custom ?: if (es) "Color actualizado" else "Accent updated", "ACCENT -> ${cmd.preset.name}", "ACCENT")
+            }
+
+            is ParsedVoiceCommand.SetWallpaper -> {
+                val custom = cockpitActionCallback?.invoke(cmd)
+                Triple(custom ?: if (es) "Fondo actualizado" else "Wallpaper updated", "WALLPAPER -> ${cmd.theme.name}", "WALLPAPER")
+            }
+
+            is ParsedVoiceCommand.SelectSilhouette -> {
+                val custom = cockpitActionCallback?.invoke(cmd)
+                Triple(custom ?: if (es) "Silueta actualizada" else "Car silhouette updated", "CAR -> ${cmd.silhouette?.name ?: "NEXT"}", "SILHOUETTE")
             }
 
             is ParsedVoiceCommand.ToggleRaveCave -> {
-                val customReply = cockpitActionCallback?.invoke(cmd)
-                val msg = customReply ?: if (cmd.enable) {
-                    if (es) "Activando Rave Cave" else "Launching Rave Cave"
+                val custom = cockpitActionCallback?.invoke(cmd)
+                Triple(custom ?: if (cmd.enable) (if (es) "Activando Rave Cave" else "Launching Rave Cave") else (if (es) "Cerrando Rave Cave" else "Exiting Rave Cave"), "RAVE CAVE", "RAVE_CAVE")
+            }
+
+            is ParsedVoiceCommand.SetSpeedLimit -> {
+                val custom = cockpitActionCallback?.invoke(cmd)
+                val fallback = if (cmd.limitKmh <= 0) {
+                    if (es) "Límite desactivado" else "Speed limit off"
                 } else {
-                    if (es) "Cerrando Rave Cave" else "Exiting Rave Cave"
+                    if (es) "Límite en ${cmd.limitKmh}" else "Limit set to ${cmd.limitKmh}"
                 }
-                Triple(msg, "RAVE CAVE", "RAVE_CAVE")
+                Triple(custom ?: fallback, "LIMIT -> ${if (cmd.limitKmh <= 0) "OFF" else "${cmd.limitKmh} km/h"}", "SPEED_LIMIT")
+            }
+
+            is ParsedVoiceCommand.SetDynamicsDirection -> {
+                val custom = cockpitActionCallback?.invoke(cmd)
+                Triple(custom ?: if (es) "Dinámica ${cmd.direction.label}" else "Dynamics ${cmd.direction.label}", "DYNAMICS -> ${cmd.direction.name}", "DYNAMICS")
+            }
+
+            is ParsedVoiceCommand.ToggleSetting -> {
+                val custom = cockpitActionCallback?.invoke(cmd)
+                Triple(custom ?: if (es) "Ajuste actualizado" else "Setting updated", "${cmd.key.name} -> ${if (cmd.enabled) "ON" else "OFF"}", cmd.key.name)
+            }
+
+            is ParsedVoiceCommand.SetAppLanguage -> {
+                val custom = cockpitActionCallback?.invoke(cmd)
+                Triple(custom ?: if (cmd.appLanguage.code == "es") "Idioma español" else "Language updated", "LANG -> ${cmd.appLanguage.name}", "LANG")
+            }
+
+            is ParsedVoiceCommand.CockpitAction -> {
+                val custom = cockpitActionCallback?.invoke(cmd)
+                Triple(custom ?: if (es) "Listo" else "Done", "ACTION -> ${cmd.action.name}", cmd.action.name)
+            }
+
+            is ParsedVoiceCommand.QueryStatus -> {
+                val custom = cockpitActionCallback?.invoke(cmd)
+                Triple(custom ?: if (es) "Consultando estado" else "Checking status", "INFO -> ${cmd.queryType.name}", cmd.queryType.name)
+            }
+
+            is ParsedVoiceCommand.OpenAppByName -> {
+                val custom = cockpitActionCallback?.invoke(cmd)
+                Triple(custom ?: if (es) "Buscando ${cmd.appQuery}" else "Opening ${cmd.appQuery}", "APP -> ${cmd.appQuery.uppercase()}", "OPEN_APP")
+            }
+
+            is ParsedVoiceCommand.OpenSystemShortcut -> {
+                val custom = cockpitActionCallback?.invoke(cmd)
+                Triple(custom ?: if (es) "Abriendo ajustes" else "Opening settings", "SYS -> ${cmd.kind.name}", cmd.kind.name)
             }
 
             is ParsedVoiceCommand.SearchAndPlay -> {
@@ -481,51 +715,32 @@ object VoiceCommandHandler {
                     language = cmd.language
                 )
                 VoiceAssistantBus.updateState {
-                    it.copy(parsedActionLabel = "SEARCH DASHBEAT: ${cmd.normalizedQuery.uppercase()}")
+                    it.copy(parsedActionLabel = "SEARCH: ${cmd.normalizedQuery.uppercase()}")
                 }
                 val result = withTimeoutOrNull(DASHBEAT_SEARCH_TIMEOUT_MS) {
                     DashBeatBridge.commandResults
                         .filter { it.requestId == requestId }
                         .first()
                 }
-
                 when {
                     result != null && result.success -> {
                         val label = result.matchedArtist.ifBlank { result.matchedTitle }.ifBlank { cmd.normalizedQuery }
                         val shortLabel = label.split(" ").take(3).joinToString(" ")
-                        val reply = if (es) "Reproduciendo $shortLabel" else "Playing $shortLabel"
-                        Triple(
-                            reply,
-                            "DASHBEAT MATCH (${result.matchedType}): $label",
-                            "SEARCH_AND_PLAY -> OK ($label)"
-                        )
+                        Triple(if (es) "Reproduciendo $shortLabel" else "Playing $shortLabel", "DASHBEAT -> $label", "SEARCH_OK")
                     }
-
                     result != null && !result.success -> {
                         val shortQ = cmd.normalizedQuery.split(" ").take(2).joinToString(" ")
-                        val reply = if (es) "No encontré $shortQ" else "Couldn't find $shortQ"
-                        Triple(
-                            reply,
-                            "NOT FOUND IN DASHBEAT: ${cmd.normalizedQuery}",
-                            "SEARCH_AND_PLAY -> NO MATCH"
-                        )
+                        Triple(if (es) "No encontré $shortQ" else "Couldn't find $shortQ", "NOT FOUND: ${cmd.normalizedQuery}", "SEARCH_MISS")
                     }
-
                     else -> {
                         val shortQ = cmd.normalizedQuery.split(" ").take(2).joinToString(" ")
-                        val reply = if (es) "Buscando $shortQ" else "Searching $shortQ"
-                        Triple(
-                            reply,
-                            "SENT TO DASHBEAT: ${cmd.normalizedQuery}",
-                            "SEARCH_AND_PLAY -> SENT"
-                        )
+                        Triple(if (es) "Buscando $shortQ" else "Searching $shortQ", "SENT: ${cmd.normalizedQuery}", "SEARCH_SENT")
                     }
                 }
             }
 
             is ParsedVoiceCommand.Unknown -> {
-                val reply = if (es) "No entendí" else "Didn't catch that"
-                Triple(reply, "UNRECOGNIZED COMMAND", "--")
+                Triple(if (es) "No entendí. Di Ayuda para ver comandos." else "Didn't catch that. Say Help for commands.", "UNRECOGNIZED", "--")
             }
         }
     }
@@ -533,41 +748,33 @@ object VoiceCommandHandler {
     private suspend fun speakAndAwaitDone(text: String, language: String) {
         val engine = tts
         if (engine == null || !isTtsReady || text.isBlank()) {
-            delay(450L)
+            delay(350L)
             return
         }
-
-        withContext(Dispatchers.Main.immediate) {
-            selectTtsLocale(engine, language)
-            val utteranceId = UUID.randomUUID().toString()
-            val doneDeferred = CompletableDeferred<Unit>()
-
-            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(id: String?) {}
-                override fun onDone(id: String?) {
-                    if (id == utteranceId && !doneDeferred.isCompleted) {
-                        doneDeferred.complete(Unit)
+        try {
+            withContext(Dispatchers.Main.immediate) {
+                selectTtsLocale(engine, language)
+                val utteranceId = UUID.randomUUID().toString()
+                val doneDeferred = CompletableDeferred<Unit>()
+                engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(id: String?) {}
+                    override fun onDone(id: String?) {
+                        if (id == utteranceId && !doneDeferred.isCompleted) doneDeferred.complete(Unit)
                     }
-                }
-
-                @Deprecated("Deprecated in Java")
-                override fun onError(id: String?) {
-                    if (id == utteranceId && !doneDeferred.isCompleted) {
-                        doneDeferred.complete(Unit)
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(id: String?) {
+                        if (id == utteranceId && !doneDeferred.isCompleted) doneDeferred.complete(Unit)
                     }
-                }
-
-                override fun onError(id: String?, errorCode: Int) {
-                    if (id == utteranceId && !doneDeferred.isCompleted) {
-                        doneDeferred.complete(Unit)
+                    override fun onError(id: String?, errorCode: Int) {
+                        if (id == utteranceId && !doneDeferred.isCompleted) doneDeferred.complete(Unit)
                     }
-                }
-            })
-
-            engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
-            withTimeoutOrNull(TTS_TIMEOUT_MS) {
-                doneDeferred.await()
+                })
+                engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+                withTimeoutOrNull(TTS_TIMEOUT_MS) { doneDeferred.await() }
             }
+        } catch (t: Throwable) {
+            Log.w(TAG, "TTS speak guarded: ${t.message}")
+            delay(250L)
         }
     }
 
@@ -578,15 +785,9 @@ object VoiceCommandHandler {
             listOf(Locale.US, Locale("es", "CO"), Locale("es", "ES"))
         }
         for (loc in candidates) {
-            val res = try {
-                engine.isLanguageAvailable(loc)
-            } catch (_: Throwable) {
-                TextToSpeech.LANG_NOT_SUPPORTED
-            }
+            val res = try { engine.isLanguageAvailable(loc) } catch (_: Throwable) { TextToSpeech.LANG_NOT_SUPPORTED }
             if (res >= TextToSpeech.LANG_AVAILABLE) {
-                try {
-                    engine.language = loc
-                } catch (_: Throwable) {}
+                try { engine.language = loc } catch (_: Throwable) {}
                 return
             }
         }
@@ -609,17 +810,13 @@ object VoiceCommandHandler {
                 am.requestAudioFocus(req)
             } else {
                 @Suppress("DEPRECATION")
-                am.requestAudioFocus(
-                    null,
-                    AudioManager.STREAM_MUSIC,
-                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
-                )
+                am.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
             }
         } catch (_: Throwable) {}
     }
 
     private fun releaseAudioFocusAndUnduck(context: Context) {
-        DashBeatBridge.sendVoiceUnduck(context)
+        try { DashBeatBridge.sendVoiceUnduck(context) } catch (_: Throwable) {}
         val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -635,9 +832,9 @@ object VoiceCommandHandler {
     private fun playActivationChime() {
         try {
             val tg = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 85)
-            tg.startTone(ToneGenerator.TONE_PROP_ACK, 150)
+            tg.startTone(ToneGenerator.TONE_PROP_ACK, 120)
             mainScope.launch {
-                delay(250L)
+                delay(220L)
                 try { tg.release() } catch (_: Throwable) {}
             }
         } catch (_: Throwable) {}
@@ -646,20 +843,22 @@ object VoiceCommandHandler {
     private fun playSoftErrorTone() {
         try {
             val tg = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 60)
-            tg.startTone(ToneGenerator.TONE_PROP_NACK, 180)
+            tg.startTone(ToneGenerator.TONE_PROP_NACK, 150)
             mainScope.launch {
-                delay(260L)
+                delay(220L)
                 try { tg.release() } catch (_: Throwable) {}
             }
         } catch (_: Throwable) {}
     }
 
     private fun resumeOrParkWakeService(context: Context) {
-        val voiceState = VoiceAssistantBus.uiState.value
-        if (voiceState.isEnabled && voiceState.hasMicPermission) {
-            WakeWordService.resumeWakeWord(context)
-        } else {
-            WakeWordService.stop(context)
-        }
+        try {
+            val voiceState = VoiceAssistantBus.uiState.value
+            if (voiceState.isEnabled && voiceState.hasMicPermission) {
+                WakeWordService.resumeWakeWord(context)
+            } else {
+                WakeWordService.stop(context)
+            }
+        } catch (_: Throwable) {}
     }
 }

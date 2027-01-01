@@ -8,4 +8,93 @@
     <string name="personalize_studio_title">Cockpit Studio</string>
     <string name="equalizer_title">Cabin Audio DSP</string>
     <string name="night_hud_mode">Night HUD</string>
+
+    <!-- Studio & Settings Tabs -->
+    <string name="settings_header_title">AERODASH SETTINGS &amp; STUDIO</string>
+    <string name="settings_header_subtitle">Language, colors, privacy icons, assistant, DPI &amp; 4GB RAM</string>
+    <string name="tab_style_color">Style &amp; Wheel</string>
+    <string name="tab_solar_safety">Solar &amp; Lock</string>
+    <string name="tab_voice_ai">Voice Assistant</string>
+    <string name="tab_head_unit_ram">Head-Unit &amp; RAM</string>
+    <string name="tab_dock_apps">Dock &amp; Hide</string>
+    <string name="tab_ota_updates">Updates</string>
+    <string name="action_close">Close</string>
+    <string name="action_pages">PAGES (%1$d)</string>
+
+    <!-- New 2.0.0 Controls -->
+    <string name="section_language_quick">LANGUAGE, ICONS &amp; ASSISTANT</string>
+    <string name="lang_system">Auto</string>
+    <string name="lang_spanish">Español</string>
+    <string name="lang_english">English</string>
+    <string name="toggle_hide_spark_title">Hide Spark GT Icons</string>
+    <string name="toggle_hide_spark_subtitle">Use clean minimal gauges without car photos or badges</string>
+    <string name="toggle_assistant_title">Enable Voice Assistant</string>
+    <string name="toggle_assistant_subtitle">Turn off completely to hide mic UI &amp; stop background listening</string>
+    <string name="assistant_disabled_label">ASSISTANT DISABLED</string>
+    <string name="assistant_disabled_hint">Turn on "Enable Voice Assistant" above to restore wake word, mic buttons, and offline commands.</string>
+
+    <!-- Cockpit Navigation & Controls -->
+    <string name="label_apps">APPS</string>
+    <string name="label_all_apps">All Apps</string>
+    <string name="label_more">MORE</string>
+    <string name="label_telemetry_deck">TELEMETRY DECK</string>
+    <string name="label_zen_hero">ZEN</string>
+    <string name="label_driver_lock">DRIVER LOCK</string>
+    <string name="label_passenger">PASSENGER</string>
+    <string name="label_quick_dock">QUICK DOCK</string>
+    <string name="label_customize">CUSTOMIZE</string>
+    <string name="label_pin_apps">Pin Apps to Quick Dock</string>
+    <string name="label_where_to">Where to?</string>
+    <string name="label_home">Home</string>
+    <string name="label_work">Work</string>
+    <string name="label_gas">Gas</string>
+    <string name="label_my_parking">My Parking</string>
+    <string name="label_trip_guard">Trip &amp; Guard</string>
+    <string name="label_tap_clear_alert">Tap to clear alert</string>
+    <string name="label_tap_dynamics">Tap for Dynamics &amp; Compass</string>
+    <string name="label_dynamics_locked">DYNAMICS LOCKED &gt; 50 KM/H</string>
+    <string name="label_dashbeat_ready">DashBeat Ready</string>
+    <string name="label_dashbeat_hint">Tap vinyl to launch music</string>
+    <string name="label_gnss_searching">GNSS SEARCHING</string>
+    <string name="label_no_sat">NO SAT</string>
+    <string name="label_slow_down">SLOW DOWN</string>
+    <string name="label_muted">MUTED</string>
+    <string name="label_ready_greeting_spark">SPARK GT READY</string>
+    <string name="label_ready_greeting_clean">AERODASH READY</string>
+    <string name="label_vehicle_garage">VEHICLE GARAGE</string>
+    <string name="label_spark_garage">SPARK GT GARAGE</string>
+    <string name="label_gps_banner">GPS permission needed for live speed, solar twilight &amp; tunnel detection.</string>
+    <string name="label_enable_gps">ENABLE GPS</string>
+
+    <!-- Voice & Settings -->
+    <string name="voice_grant_mic">GRANT MIC</string>
+    <string name="voice_retry_engine">RETRY ENGINE</string>
+    <string name="voice_wake_title">Always-On Wake Word</string>
+    <string name="voice_wake_subtitle">Hey Carro, Hey Cole, Ok Spark (16kHz)</string>
+    <string name="voice_tts_title">Offline TTS Replies</string>
+    <string name="voice_sensitivity_title">WAKE WORD SENSITIVITY THRESHOLD</string>
+    <string name="voice_sensitivity_subtitle">Lower triggers easier in road noise; higher prevents false wakes</string>
+    <string name="voice_test_stt">TEST VOICE &amp; STT</string>
+    <string name="voice_test_tts">TEST VOICE &amp; TTS</string>
+    <string name="settings_dpi_title">HEAD-UNIT UI SCALE (DPI FIX)</string>
+    <string name="settings_dpi_subtitle">Compensate awkward Android 10 head-unit screen scaling</string>
+    <string name="settings_gps_smooth_title">GPS EMA Speed Smoothing</string>
+    <string name="settings_gps_smooth_subtitle">Smooths speedometer jitter while keeping stops snappy</string>
+    <string name="settings_immersive_title">Immersive Fullscreen Bars</string>
+    <string name="settings_immersive_subtitle">Hide Android status &amp; nav bars (swipe edge to peek)</string>
+    <string name="settings_launcher_title">CAR HOME LAUNCHER</string>
+    <string name="settings_launcher_subtitle">Pressing the steering wheel or head-unit HOME key opens AeroDash directly.</string>
+    <string name="settings_launcher_active">ACTIVE</string>
+    <string name="settings_launcher_unset">NOT SET</string>
+    <string name="settings_launcher_btn_active">HOME LAUNCHER ACTIVE</string>
+    <string name="settings_launcher_btn_set">SET DEFAULT LAUNCHER</string>
+    <string name="settings_ram_title">HEAD-UNIT RAM HEALTH</string>
+    <string name="settings_ram_trim">TRIM IMAGE CACHE</string>
+    <string name="settings_save_destinations">SAVE DESTINATIONS</string>
+    <string name="settings_layout_style">COCKPIT HOME LAYOUT STYLE</string>
+    <string name="settings_dock_order">QUICK DOCK ORDER (%1$d PINNED)</string>
+    <string name="settings_app_visibility">APP VISIBILITY (%1$d HIDDEN)</string>
+    <string name="settings_hide">HIDE</string>
+    <string name="settings_unhide">UNHIDE</string>
+    <string name="rave_exit">EXIT RAVE CAVE</string>
 </resources>

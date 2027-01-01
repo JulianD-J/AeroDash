@@ -1,0 +1,100 @@
+<resources>
+    <string name="app_name">AeroDash Launcher</string>
+    <string name="speed_unit_kmh">km/h</string>
+    <string name="speed_unit_mph">mph</string>
+    <string name="tunnel_mode_active">Modo túnel activo</string>
+    <string name="light_mode_active">Cristal diurno activo</string>
+    <string name="dashbeat_app_name">DashBeat</string>
+    <string name="personalize_studio_title">Estudio de cabina</string>
+    <string name="equalizer_title">DSP de audio</string>
+    <string name="night_hud_mode">HUD nocturno</string>
+
+    <!-- Studio & Settings Tabs -->
+    <string name="settings_header_title">AJUSTES Y ESTUDIO AERODASH</string>
+    <string name="settings_header_subtitle">Idioma, colores, íconos, asistente, DPI y RAM 4GB</string>
+    <string name="tab_style_color">Estilo y color</string>
+    <string name="tab_solar_safety">Solar y bloqueo</string>
+    <string name="tab_voice_ai">Asistente de voz</string>
+    <string name="tab_head_unit_ram">Radio y RAM</string>
+    <string name="tab_dock_apps">Dock y apps</string>
+    <string name="tab_ota_updates">Actualizaciones</string>
+    <string name="action_close">Cerrar</string>
+    <string name="action_pages">PÁGINAS (%1$d)</string>
+
+    <!-- New 2.0.0 Controls -->
+    <string name="section_language_quick">IDIOMA, ÍCONOS Y ASISTENTE</string>
+    <string name="lang_system">Auto</string>
+    <string name="lang_spanish">Español</string>
+    <string name="lang_english">English</string>
+    <string name="toggle_hide_spark_title">Ocultar íconos Spark GT</string>
+    <string name="toggle_hide_spark_subtitle">Usa indicadores minimalistas sin fotos ni insignias del carro</string>
+    <string name="toggle_assistant_title">Activar asistente de voz</string>
+    <string name="toggle_assistant_subtitle">Desactívalo para ocultar el micrófono y detener la escucha en segundo plano</string>
+    <string name="assistant_disabled_label">ASISTENTE DESACTIVADO</string>
+    <string name="assistant_disabled_hint">Activa "Activar asistente de voz" arriba para restaurar la palabra de activación, los botones de micrófono y los comandos sin conexión.</string>
+
+    <!-- Cockpit Navigation & Controls -->
+    <string name="label_apps">APPS</string>
+    <string name="label_all_apps">Todas las apps</string>
+    <string name="label_more">MÁS</string>
+    <string name="label_telemetry_deck">PANEL TELEMETRÍA</string>
+    <string name="label_zen_hero">ZEN</string>
+    <string name="label_driver_lock">BLOQUEO COND.</string>
+    <string name="label_passenger">PASAJERO</string>
+    <string name="label_quick_dock">DOCK RÁPIDO</string>
+    <string name="label_customize">AJUSTAR</string>
+    <string name="label_pin_apps">Fijar apps al Dock rápido</string>
+    <string name="label_where_to">¿A dónde?</string>
+    <string name="label_home">Casa</string>
+    <string name="label_work">Trabajo</string>
+    <string name="label_gas">Gasolina</string>
+    <string name="label_my_parking">Mi parqueo</string>
+    <string name="label_trip_guard">Viaje y alerta</string>
+    <string name="label_tap_clear_alert">Toca para limpiar alerta</string>
+    <string name="label_tap_dynamics">Toca para dinámica y brújula</string>
+    <string name="label_dynamics_locked">DINÁMICA BLOQUEADA &gt; 50 KM/H</string>
+    <string name="label_dashbeat_ready">DashBeat listo</string>
+    <string name="label_dashbeat_hint">Toca el vinilo para abrir música</string>
+    <string name="label_gnss_searching">BUSCANDO GNSS</string>
+    <string name="label_no_sat">SIN SAT</string>
+    <string name="label_slow_down">REDUCE VEL.</string>
+    <string name="label_muted">SILENCIO</string>
+    <string name="label_ready_greeting_spark">SPARK GT LISTO</string>
+    <string name="label_ready_greeting_clean">AERODASH LISTO</string>
+    <string name="label_vehicle_garage">GARAJE DEL VEHÍCULO</string>
+    <string name="label_spark_garage">GARAJE SPARK GT</string>
+    <string name="label_gps_banner">Se necesita permiso de GPS para velocidad real, modo solar y detección de túneles.</string>
+    <string name="label_enable_gps">ACTIVAR GPS</string>
+
+    <!-- Voice & Settings -->
+    <string name="voice_grant_mic">DAR MIC</string>
+    <string name="voice_retry_engine">REINTENTAR MOTOR</string>
+    <string name="voice_wake_title">Palabra de activación</string>
+    <string name="voice_wake_subtitle">Hey Carro, Hey Cole, Ok Spark (16kHz)</string>
+    <string name="voice_tts_title">Respuestas por voz offline</string>
+    <string name="voice_sensitivity_title">SENSIBILIDAD DE ACTIVACIÓN</string>
+    <string name="voice_sensitivity_subtitle">Más bajo activa más fácil con ruido; más alto evita falsos disparos</string>
+    <string name="voice_test_stt">PROBAR VOZ Y STT</string>
+    <string name="voice_test_tts">PROBAR VOZ Y TTS</string>
+    <string name="settings_dpi_title">ESCALA DE PANTALLA (DPI)</string>
+    <string name="settings_dpi_subtitle">Compensa el escalado de radios Android 10</string>
+    <string name="settings_gps_smooth_title">Suavizado de velocidad GPS</string>
+    <string name="settings_gps_smooth_subtitle">Suaviza saltos del velocímetro manteniendo paradas precisas</string>
+    <string name="settings_immersive_title">Pantalla completa inmersiva</string>
+    <string name="settings_immersive_subtitle">Oculta barras de Android (desliza desde el borde para verlas)</string>
+    <string name="settings_launcher_title">LANZADOR DE INICIO</string>
+    <string name="settings_launcher_subtitle">Al pulsar INICIO en el timón o radio se abre AeroDash directamente.</string>
+    <string name="settings_launcher_active">ACTIVO</string>
+    <string name="settings_launcher_unset">SIN FIJAR</string>
+    <string name="settings_launcher_btn_active">INICIO ACTIVO</string>
+    <string name="settings_launcher_btn_set">FIJAR COMO INICIO</string>
+    <string name="settings_ram_title">SALUD DE RAM DE LA RADIO</string>
+    <string name="settings_ram_trim">LIBERAR CACHÉ DE IMÁGENES</string>
+    <string name="settings_save_destinations">GUARDAR DESTINOS</string>
+    <string name="settings_layout_style">ESTILO DE PANTALLA PRINCIPAL</string>
+    <string name="settings_dock_order">ORDEN DEL DOCK (%1$d FIJADAS)</string>
+    <string name="settings_app_visibility">VISIBILIDAD DE APPS (%1$d OCULTAS)</string>
+    <string name="settings_hide">OCULTAR</string>
+    <string name="settings_unhide">MOSTRAR</string>
+    <string name="rave_exit">SALIR DE RAVE CAVE</string>
+</resources>

@@ -1,0 +1,298 @@
+package com.example.voice
+
+/**
+ * Complete catalog of 220+ offline executable voice commands for Cole Assistant (AeroDash 2.1.0).
+ * Every single entry maps directly to a real ParsedVoiceCommand action executed by VoiceCommandHandler
+ * and DashboardViewModel (zero placeholder entries).
+ */
+enum class VoiceCommandCategory(val id: String, val labelEs: String, val labelEn: String) {
+    ALL("ALL", "Todos", "All"),
+    MEDIA("MEDIA", "Música", "Media"),
+    VOLUME("VOLUME", "Volumen", "Volume"),
+    NAV("NAV", "Mapas", "Maps"),
+    LAYOUT("LAYOUT", "Cabina", "Cockpit"),
+    CAR("CAR", "Carro", "Car"),
+    SAFETY("SAFETY", "Conducción", "Driving"),
+    INFO("INFO", "Info", "Info"),
+    APPS("APPS", "Apps", "Apps"),
+    HELP("HELP", "Ayuda", "Help");
+
+    fun label(isEs: Boolean): String = if (isEs) labelEs else labelEn
+}
+
+data class VoiceCommandEntry(
+    val id: String,
+    val category: VoiceCommandCategory,
+    val esPhrase: String,
+    val enPhrase: String,
+    val descriptionEs: String,
+    val descriptionEn: String,
+    val isInstantSafe: Boolean = true
+) {
+    fun primaryPhrase(isEs: Boolean): String = if (isEs) esPhrase else enPhrase
+    fun description(isEs: Boolean): String = if (isEs) descriptionEs else descriptionEn
+}
+
+object VoiceCommandCatalog {
+
+    val entries: List<VoiceCommandEntry> = listOf(
+        // 1. MEDIA & DASHBEAT (32 commands)
+        VoiceCommandEntry("m_play", VoiceCommandCategory.MEDIA, "Reproduce música", "Play music", "Inicia o reanuda DashBeat", "Play or resume DashBeat"),
+        VoiceCommandEntry("m_resume", VoiceCommandCategory.MEDIA, "Continuar música", "Resume music", "Reanuda la pista pausada", "Resume paused track"),
+        VoiceCommandEntry("m_pause", VoiceCommandCategory.MEDIA, "Pausa", "Pause", "Pausa la reproducción", "Pause playback"),
+        VoiceCommandEntry("m_stop", VoiceCommandCategory.MEDIA, "Detener música", "Stop music", "Detiene DashBeat", "Stop DashBeat"),
+        VoiceCommandEntry("m_next", VoiceCommandCategory.MEDIA, "Siguiente canción", "Next song", "Pasa a la siguiente pista", "Skip to next track"),
+        VoiceCommandEntry("m_skip", VoiceCommandCategory.MEDIA, "Pasa la canción", "Skip track", "Salta la pista actual", "Skip current track"),
+        VoiceCommandEntry("m_prev", VoiceCommandCategory.MEDIA, "Canción anterior", "Previous song", "Vuelve a la pista anterior", "Go to previous track"),
+        VoiceCommandEntry("m_restart", VoiceCommandCategory.MEDIA, "Reiniciar canción", "Restart song", "Vuelve al segundo 0", "Restart track at 0:00"),
+        VoiceCommandEntry("m_fwd10", VoiceCommandCategory.MEDIA, "Adelantar 10 segundos", "Forward 10 seconds", "Avanza 10 s en la pista", "Seek forward 10s"),
+        VoiceCommandEntry("m_fwd30", VoiceCommandCategory.MEDIA, "Adelantar 30 segundos", "Forward 30 seconds", "Avanza 30 s en la pista", "Seek forward 30s"),
+        VoiceCommandEntry("m_rew10", VoiceCommandCategory.MEDIA, "Retroceder 10 segundos", "Rewind 10 seconds", "Retrocede 10 s en la pista", "Seek back 10s"),
+        VoiceCommandEntry("m_rew30", VoiceCommandCategory.MEDIA, "Retroceder 30 segundos", "Rewind 30 seconds", "Retrocede 30 s en la pista", "Seek back 30s"),
+        VoiceCommandEntry("m_shuffle", VoiceCommandCategory.MEDIA, "Modo aleatorio", "Toggle shuffle", "Alterna aleatorio en DashBeat", "Toggle shuffle mode"),
+        VoiceCommandEntry("m_repeat", VoiceCommandCategory.MEDIA, "Modo repetir", "Cycle repeat", "Cambia modo de repetición", "Cycle repeat mode"),
+        VoiceCommandEntry("m_eq_flat", VoiceCommandCategory.MEDIA, "Ecualizador plano", "EQ flat", "Perfil de audio Flat", "Set Flat EQ preset"),
+        VoiceCommandEntry("m_eq_bass", VoiceCommandCategory.MEDIA, "Ecualizador bajos", "EQ deep bass", "Perfil Deep Bass", "Set Deep Bass EQ"),
+        VoiceCommandEntry("m_eq_club", VoiceCommandCategory.MEDIA, "Ecualizador club", "EQ Spark club", "Perfil Spark GT Club", "Set Spark GT Club EQ"),
+        VoiceCommandEntry("m_eq_vocal", VoiceCommandCategory.MEDIA, "Ecualizador voz", "EQ highway vocal", "Perfil Highway Vocal", "Set Highway Vocal EQ"),
+        VoiceCommandEntry("m_eq_open", VoiceCommandCategory.MEDIA, "Abrir ecualizador", "Open equalizer", "Abre panel Audio DSP", "Open Audio DSP modal"),
+        VoiceCommandEntry("m_eq_close", VoiceCommandCategory.MEDIA, "Cerrar ecualizador", "Close equalizer", "Cierra panel Audio DSP", "Close Audio DSP modal"),
+        VoiceCommandEntry("m_bass_max", VoiceCommandCategory.MEDIA, "Bajos al máximo", "Max bass boost", "Bass Boost al 100%", "Set Bass Boost 100%"),
+        VoiceCommandEntry("m_bass_mid", VoiceCommandCategory.MEDIA, "Bajos medio", "Medium bass boost", "Bass Boost al 50%", "Set Bass Boost 50%"),
+        VoiceCommandEntry("m_bass_off", VoiceCommandCategory.MEDIA, "Sin bajos extra", "Bass boost off", "Desactiva Bass Boost", "Turn Bass Boost off"),
+        VoiceCommandEntry("m_sav_on", VoiceCommandCategory.MEDIA, "Activar volumen por velocidad", "Speed volume on", "Sube volumen al acelerar", "Enable speed-adaptive volume"),
+        VoiceCommandEntry("m_sav_off", VoiceCommandCategory.MEDIA, "Desactivar volumen por velocidad", "Speed volume off", "Fija volumen manual", "Disable speed-adaptive volume"),
+        VoiceCommandEntry("m_open_db", VoiceCommandCategory.MEDIA, "Abrir DashBeat", "Open DashBeat", "Abre la app DashBeat", "Launch DashBeat app"),
+        VoiceCommandEntry("m_what_song", VoiceCommandCategory.MEDIA, "Qué canción suena", "What song is playing", "Dice pista y artista actual", "Announce current track"),
+        VoiceCommandEntry("m_refresh_db", VoiceCommandCategory.MEDIA, "Sincronizar música", "Sync music", "Solicita estado a DashBeat", "Request DashBeat sync"),
+        VoiceCommandEntry("m_play_feid", VoiceCommandCategory.MEDIA, "Pon Feid", "Play Feid", "Busca Feid en DashBeat", "Search Feid in DashBeat", false),
+        VoiceCommandEntry("m_play_karol", VoiceCommandCategory.MEDIA, "Pon Karol G", "Play Karol G", "Busca Karol G en DashBeat", "Search Karol G in DashBeat", false),
+        VoiceCommandEntry("m_play_salsa", VoiceCommandCategory.MEDIA, "Pon salsa", "Play salsa", "Busca salsa en DashBeat", "Search salsa in DashBeat", false),
+        VoiceCommandEntry("m_play_rock", VoiceCommandCategory.MEDIA, "Pon rock", "Play rock", "Busca rock en DashBeat", "Search rock in DashBeat", false),
+
+        // 2. VOLUME & AUDIO (24 commands)
+        VoiceCommandEntry("v_up", VoiceCommandCategory.VOLUME, "Sube volumen", "Volume up", "Sube volumen +2 pasos", "Raise volume +2 steps"),
+        VoiceCommandEntry("v_down", VoiceCommandCategory.VOLUME, "Baja volumen", "Volume down", "Baja volumen -2 pasos", "Lower volume -2 steps"),
+        VoiceCommandEntry("v_mute", VoiceCommandCategory.VOLUME, "Silenciar", "Mute", "Silencia el audio", "Mute cabin audio"),
+        VoiceCommandEntry("v_unmute", VoiceCommandCategory.VOLUME, "Activar sonido", "Unmute", "Quita el silencio", "Unmute cabin audio"),
+        VoiceCommandEntry("v_0", VoiceCommandCategory.VOLUME, "Volumen al 0", "Volume 0", "Fija volumen en 0%", "Set volume to 0%"),
+        VoiceCommandEntry("v_10", VoiceCommandCategory.VOLUME, "Volumen al 10", "Volume 10", "Fija volumen en 10%", "Set volume to 10%"),
+        VoiceCommandEntry("v_15", VoiceCommandCategory.VOLUME, "Volumen al 15", "Volume 15", "Fija volumen en 15%", "Set volume to 15%"),
+        VoiceCommandEntry("v_20", VoiceCommandCategory.VOLUME, "Volumen al 20", "Volume 20", "Fija volumen en 20%", "Set volume to 20%"),
+        VoiceCommandEntry("v_25", VoiceCommandCategory.VOLUME, "Volumen al 25", "Volume 25", "Fija volumen en 25%", "Set volume to 25%"),
+        VoiceCommandEntry("v_30", VoiceCommandCategory.VOLUME, "Volumen al 30", "Volume 30", "Fija volumen en 30%", "Set volume to 30%"),
+        VoiceCommandEntry("v_35", VoiceCommandCategory.VOLUME, "Volumen al 35", "Volume 35", "Fija volumen en 35%", "Set volume to 35%"),
+        VoiceCommandEntry("v_40", VoiceCommandCategory.VOLUME, "Volumen al 40", "Volume 40", "Fija volumen en 40%", "Set volume to 40%"),
+        VoiceCommandEntry("v_45", VoiceCommandCategory.VOLUME, "Volumen al 45", "Volume 45", "Fija volumen en 45%", "Set volume to 45%"),
+        VoiceCommandEntry("v_50", VoiceCommandCategory.VOLUME, "Volumen al 50", "Volume 50", "Fija volumen en 50%", "Set volume to 50%"),
+        VoiceCommandEntry("v_55", VoiceCommandCategory.VOLUME, "Volumen al 55", "Volume 55", "Fija volumen en 55%", "Set volume to 55%"),
+        VoiceCommandEntry("v_60", VoiceCommandCategory.VOLUME, "Volumen al 60", "Volume 60", "Fija volumen en 60%", "Set volume to 60%"),
+        VoiceCommandEntry("v_65", VoiceCommandCategory.VOLUME, "Volumen al 65", "Volume 65", "Fija volumen en 65%", "Set volume to 65%"),
+        VoiceCommandEntry("v_70", VoiceCommandCategory.VOLUME, "Volumen al 70", "Volume 70", "Fija volumen en 70%", "Set volume to 70%"),
+        VoiceCommandEntry("v_75", VoiceCommandCategory.VOLUME, "Volumen al 75", "Volume 75", "Fija volumen en 75%", "Set volume to 75%"),
+        VoiceCommandEntry("v_80", VoiceCommandCategory.VOLUME, "Volumen al 80", "Volume 80", "Fija volumen en 80%", "Set volume to 80%"),
+        VoiceCommandEntry("v_85", VoiceCommandCategory.VOLUME, "Volumen al 85", "Volume 85", "Fija volumen en 85%", "Set volume to 85%"),
+        VoiceCommandEntry("v_90", VoiceCommandCategory.VOLUME, "Volumen al 90", "Volume 90", "Fija volumen en 90%", "Set volume to 90%"),
+        VoiceCommandEntry("v_95", VoiceCommandCategory.VOLUME, "Volumen al 95", "Volume 95", "Fija volumen en 95%", "Set volume to 95%"),
+        VoiceCommandEntry("v_100", VoiceCommandCategory.VOLUME, "Volumen al máximo", "Max volume", "Fija volumen en 100%", "Set volume to 100%"),
+
+        // 3. MAGIC EARTH NAVIGATION & COLOMBIAN POIs (26 commands)
+        VoiceCommandEntry("n_open", VoiceCommandCategory.NAV, "Abre Magic Earth", "Open Magic Earth", "Abre mapas sin conexión", "Open offline maps"),
+        VoiceCommandEntry("n_home", VoiceCommandCategory.NAV, "Llévame a casa", "Go home", "Ruta a casa en Magic Earth", "Route home in Magic Earth"),
+        VoiceCommandEntry("n_work", VoiceCommandCategory.NAV, "Llévame al trabajo", "Drive to work", "Ruta al trabajo", "Route to work"),
+        VoiceCommandEntry("n_park_pin", VoiceCommandCategory.NAV, "Volver al parqueo", "Find my car", "Navega al pin de parqueo", "Route to parking pin"),
+        VoiceCommandEntry("n_park_save", VoiceCommandCategory.NAV, "Guardar parqueo", "Save parking spot", "Guarda coordenadas GPS", "Save current GPS parking pin"),
+        VoiceCommandEntry("n_park_clear", VoiceCommandCategory.NAV, "Borrar parqueo", "Clear parking pin", "Borra el pin guardado", "Delete saved parking pin"),
+        VoiceCommandEntry("n_gas", VoiceCommandCategory.NAV, "Busca gasolinera", "Find gas station", "Estación de servicio cerca", "Nearby gas stations"),
+        VoiceCommandEntry("n_terpel", VoiceCommandCategory.NAV, "Busca Terpel", "Find Terpel", "Estación Terpel cercana", "Nearby Terpel station"),
+        VoiceCommandEntry("n_park", VoiceCommandCategory.NAV, "Busca parqueadero", "Find parking", "Parqueadero cercano", "Nearby parking lot"),
+        VoiceCommandEntry("n_coffee", VoiceCommandCategory.NAV, "Busca café", "Find coffee", "Cafetería cercana", "Nearby coffee shop"),
+        VoiceCommandEntry("n_food", VoiceCommandCategory.NAV, "Busca restaurante", "Find restaurant", "Restaurantes cerca", "Nearby restaurants"),
+        VoiceCommandEntry("n_pharm", VoiceCommandCategory.NAV, "Busca farmacia", "Find pharmacy", "Droguería / farmacia cerca", "Nearby pharmacy"),
+        VoiceCommandEntry("n_hosp", VoiceCommandCategory.NAV, "Busca hospital", "Find hospital", "Clínica u hospital cerca", "Nearby hospital"),
+        VoiceCommandEntry("n_bank", VoiceCommandCategory.NAV, "Busca banco", "Find bank", "Banco o cajero cercano", "Nearby bank or ATM"),
+        VoiceCommandEntry("n_atm", VoiceCommandCategory.NAV, "Busca cajero", "Find ATM", "Cajero automático cerca", "Nearby ATM"),
+        VoiceCommandEntry("n_super", VoiceCommandCategory.NAV, "Busca supermercado", "Find supermarket", "Mercado cercano", "Nearby supermarket"),
+        VoiceCommandEntry("n_mech", VoiceCommandCategory.NAV, "Busca taller", "Find mechanic", "Taller mecánico cercano", "Nearby mechanic shop"),
+        VoiceCommandEntry("n_wash", VoiceCommandCategory.NAV, "Busca lavadero", "Find car wash", "Lavadero de carros cerca", "Nearby car wash"),
+        VoiceCommandEntry("n_tire", VoiceCommandCategory.NAV, "Busca montallantas", "Find tire shop", "Montallantas cercano", "Nearby tire repair"),
+        VoiceCommandEntry("n_mall", VoiceCommandCategory.NAV, "Busca centro comercial", "Find shopping mall", "Centro comercial cerca", "Nearby shopping mall"),
+        VoiceCommandEntry("n_air", VoiceCommandCategory.NAV, "Busca aeropuerto", "Find airport", "Aeropuerto más cercano", "Nearest airport"),
+        VoiceCommandEntry("n_police", VoiceCommandCategory.NAV, "Busca CAI", "Find police station", "CAI o policía cerca", "Nearby police station"),
+        VoiceCommandEntry("n_toll", VoiceCommandCategory.NAV, "Busca peaje", "Find toll booth", "Peaje cercano", "Nearby toll booth"),
+        VoiceCommandEntry("n_hotel", VoiceCommandCategory.NAV, "Busca hotel", "Find hotel", "Hotel cercano", "Nearby hotel"),
+        VoiceCommandEntry("n_gym", VoiceCommandCategory.NAV, "Busca gimnasio", "Find gym", "Gimnasio cercano", "Nearby gym"),
+        VoiceCommandEntry("n_bakery", VoiceCommandCategory.NAV, "Busca panadería", "Find bakery", "Panadería cercana", "Nearby bakery"),
+
+        // 4. COCKPIT LAYOUTS, PAGES, DRAWER & MODALS (32 commands)
+        VoiceCommandEntry("l_zen", VoiceCommandCategory.LAYOUT, "Vista Zen", "Zen layout", "Activa diseño Studio Zen", "Switch to Studio Zen"),
+        VoiceCommandEntry("l_deck", VoiceCommandCategory.LAYOUT, "Vista tarjetas", "Cards layout", "Activa mazo de tarjetas", "Switch to Telemetry Deck"),
+        VoiceCommandEntry("l_p1", VoiceCommandCategory.LAYOUT, "Página 1", "Page 1", "Ir a la primera página", "Go to cockpit page 1"),
+        VoiceCommandEntry("l_p2", VoiceCommandCategory.LAYOUT, "Página 2", "Page 2", "Ir a la segunda página", "Go to cockpit page 2"),
+        VoiceCommandEntry("l_p3", VoiceCommandCategory.LAYOUT, "Página 3", "Page 3", "Ir a la tercera página", "Go to cockpit page 3"),
+        VoiceCommandEntry("l_pnext", VoiceCommandCategory.LAYOUT, "Siguiente página", "Next page", "Avanza de página", "Go to next page"),
+        VoiceCommandEntry("l_pprev", VoiceCommandCategory.LAYOUT, "Página anterior", "Previous page", "Retrocede de página", "Go to previous page"),
+        VoiceCommandEntry("l_drawer_open", VoiceCommandCategory.LAYOUT, "Abrir aplicaciones", "Open app drawer", "Abre el cajón de apps", "Open car app drawer"),
+        VoiceCommandEntry("l_drawer_close", VoiceCommandCategory.LAYOUT, "Cerrar aplicaciones", "Close app drawer", "Cierra el cajón de apps", "Close app drawer"),
+        VoiceCommandEntry("l_set_open", VoiceCommandCategory.LAYOUT, "Abrir ajustes", "Open settings", "Abre estudio de ajustes", "Open personalization studio"),
+        VoiceCommandEntry("l_set_close", VoiceCommandCategory.LAYOUT, "Cerrar ajustes", "Close settings", "Cierra estudio de ajustes", "Close settings modal"),
+        VoiceCommandEntry("l_cards_open", VoiceCommandCategory.LAYOUT, "Editar tarjetas", "Edit cards", "Abre selector de tarjetas", "Open card deck editor"),
+        VoiceCommandEntry("l_cards_close", VoiceCommandCategory.LAYOUT, "Cerrar selector", "Close card editor", "Cierra selector de tarjetas", "Close card deck editor"),
+        VoiceCommandEntry("l_speed_dlg", VoiceCommandCategory.LAYOUT, "Cambiar límite de velocidad", "Open speed limit", "Abre diálogo de límite", "Open speed limit dialog"),
+        VoiceCommandEntry("l_clean_on", VoiceCommandCategory.LAYOUT, "Limpiar pantalla", "Screen clean mode", "Activa bloqueo de limpieza", "Enable screen wipe mode"),
+        VoiceCommandEntry("l_clean_off", VoiceCommandCategory.LAYOUT, "Salir de limpieza", "Exit screen clean", "Desactiva modo limpieza", "Exit screen wipe mode"),
+        VoiceCommandEntry("l_rave_on", VoiceCommandCategory.LAYOUT, "Modo Rave", "Rave mode", "Show de luces (estacionado)", "Light show when parked"),
+        VoiceCommandEntry("l_rave_off", VoiceCommandCategory.LAYOUT, "Salir de Rave", "Exit rave", "Cierra Rave Cave", "Close Rave Cave"),
+        VoiceCommandEntry("l_imm_on", VoiceCommandCategory.LAYOUT, "Pantalla completa", "Fullscreen mode", "Oculta barras del sistema", "Enable immersive mode"),
+        VoiceCommandEntry("l_imm_off", VoiceCommandCategory.LAYOUT, "Mostrar barras", "Show system bars", "Desactiva pantalla completa", "Disable immersive mode"),
+        VoiceCommandEntry("l_scale_up", VoiceCommandCategory.LAYOUT, "Interfaz más grande", "Larger UI", "Aumenta escala visual", "Increase UI scale"),
+        VoiceCommandEntry("l_scale_dn", VoiceCommandCategory.LAYOUT, "Interfaz más pequeña", "Smaller UI", "Reduce escala visual", "Decrease UI scale"),
+        VoiceCommandEntry("l_scale_rst", VoiceCommandCategory.LAYOUT, "Tamaño normal", "Reset UI scale", "Restaura escala al 100%", "Reset UI scale to 100%"),
+        VoiceCommandEntry("l_hud_on", VoiceCommandCategory.LAYOUT, "Espejo HUD", "Mirror HUD", "Invierte para parabrisas", "Flip display for windshield HUD"),
+        VoiceCommandEntry("l_hud_off", VoiceCommandCategory.LAYOUT, "HUD normal", "Normal display", "Desactiva espejo HUD", "Disable windshield mirror"),
+        VoiceCommandEntry("l_lang_es", VoiceCommandCategory.LAYOUT, "Idioma español", "Switch to Spanish", "Cambia la app a Español", "Set app language to Spanish"),
+        VoiceCommandEntry("l_lang_en", VoiceCommandCategory.LAYOUT, "Idioma inglés", "Switch to English", "Cambia la app a English", "Set app language to English"),
+        VoiceCommandEntry("l_lang_auto", VoiceCommandCategory.LAYOUT, "Idioma automático", "Auto language", "Usa idioma del sistema", "Follow system language"),
+        VoiceCommandEntry("l_g_speed", VoiceCommandCategory.LAYOUT, "Ver velocímetro", "Show speedometer", "Asegura tarjeta velocímetro", "Focus speedometer deck"),
+        VoiceCommandEntry("l_g_dyn", VoiceCommandCategory.LAYOUT, "Ver dinámica", "Show dynamics", "Muestra tarjeta dinámica", "Jump to dynamics card"),
+        VoiceCommandEntry("l_g_comp", VoiceCommandCategory.LAYOUT, "Ver brújula", "Show compass", "Muestra tarjeta brújula", "Jump to compass card"),
+        VoiceCommandEntry("l_g_trip", VoiceCommandCategory.LAYOUT, "Ver viaje", "Show trip computer", "Muestra computadora de viaje", "Jump to trip card"),
+
+        // 5. CAR THEMES, SILHOUETTES, COLORS & GAUGES (38 commands)
+        VoiceCommandEntry("c_mood_eco", VoiceCommandCategory.CAR, "Modo Eco", "Eco mode", "Ambiente Eco / Zen", "Switch to Eco mood"),
+        VoiceCommandEntry("c_mood_city", VoiceCommandCategory.CAR, "Modo Ciudad", "City mode", "Ambiente Urbano equilibrado", "Switch to City mood"),
+        VoiceCommandEntry("c_mood_sport", VoiceCommandCategory.CAR, "Modo Sport", "Sport mode", "Ambiente deportivo GT", "Switch to Sport GT mood"),
+        VoiceCommandEntry("c_mood_night", VoiceCommandCategory.CAR, "Modo Crucero Nocturno", "Night cruise mode", "Ambiente nocturno suave", "Switch to Night Cruise"),
+        VoiceCommandEntry("c_th_dark", VoiceCommandCategory.CAR, "Modo noche", "Night mode", "Fuerza tema oscuro", "Switch to dark theme"),
+        VoiceCommandEntry("c_th_light", VoiceCommandCategory.CAR, "Modo día", "Day mode", "Fuerza tema claro", "Switch to light theme"),
+        VoiceCommandEntry("c_th_auto", VoiceCommandCategory.CAR, "Tema automático", "Auto theme", "Solar + túnel automático", "Auto solar & tunnel theme"),
+        VoiceCommandEntry("c_dim_on", VoiceCommandCategory.CAR, "Activar anti reflejo", "Anti glare on", "Atenúa pantalla nocturna", "Enable night dimmer"),
+        VoiceCommandEntry("c_dim_off", VoiceCommandCategory.CAR, "Desactivar anti reflejo", "Anti glare off", "Restaura brillo normal", "Disable night dimmer"),
+        VoiceCommandEntry("c_ab_on", VoiceCommandCategory.CAR, "Brillo automático", "Auto brightness on", "Ajuste solar automático", "Enable auto brightness"),
+        VoiceCommandEntry("c_ab_off", VoiceCommandCategory.CAR, "Brillo manual", "Auto brightness off", "Desactiva brillo automático", "Disable auto brightness"),
+        VoiceCommandEntry("c_g_neon", VoiceCommandCategory.CAR, "Reloj neón", "Neon arc gauge", "Carátula GT Neon Arc", "Set GT Neon Arc gauge"),
+        VoiceCommandEntry("c_g_tach", VoiceCommandCategory.CAR, "Reloj doble", "Dual tach gauge", "Carátula Dual Tach", "Set Dual Tach gauge"),
+        VoiceCommandEntry("c_g_hud", VoiceCommandCategory.CAR, "Reloj HUD", "Night HUD gauge", "Carátula Night HUD", "Set Night HUD gauge"),
+        VoiceCommandEntry("c_gl_aero", VoiceCommandCategory.CAR, "Cristal aero", "Aero glass style", "Transparencia Aero Glass", "Set Aero Glass density"),
+        VoiceCommandEntry("c_gl_smoke", VoiceCommandCategory.CAR, "Cristal ahumado", "Smoked glass style", "Superficie Smoked Cockpit", "Set Smoked Cockpit glass"),
+        VoiceCommandEntry("c_gl_hc", VoiceCommandCategory.CAR, "Alto contraste", "High contrast glass", "Superficie Sunburst Contrast", "Set High Contrast glass"),
+        VoiceCommandEntry("c_ac_album", VoiceCommandCategory.CAR, "Color de carátula", "Album art color", "Sincroniza color con álbum", "Sync accent to album art"),
+        VoiceCommandEntry("c_ac_wall", VoiceCommandCategory.CAR, "Color de fondo", "Wallpaper color", "Sincroniza con fondo", "Sync accent to wallpaper"),
+        VoiceCommandEntry("c_ac_cyan", VoiceCommandCategory.CAR, "Color cian", "Cyan accent", "Acento Hyper Cyan", "Set Hyper Cyan accent"),
+        VoiceCommandEntry("c_ac_red", VoiceCommandCategory.CAR, "Color rojo", "Red accent", "Acento Spark GT Red", "Set Crimson accent"),
+        VoiceCommandEntry("c_ac_green", VoiceCommandCategory.CAR, "Color verde", "Green accent", "Acento Track Acid", "Set Track Acid accent"),
+        VoiceCommandEntry("c_ac_amber", VoiceCommandCategory.CAR, "Color ámbar", "Amber accent", "Acento Sunset Amber", "Set Sunset Amber accent"),
+        VoiceCommandEntry("c_ac_violet", VoiceCommandCategory.CAR, "Color violeta", "Violet accent", "Acento Violet Pulse", "Set Violet Pulse accent"),
+        VoiceCommandEntry("c_ac_silver", VoiceCommandCategory.CAR, "Color titanio", "Silver accent", "Acento Titanium Ice", "Set Titanium Ice accent"),
+        VoiceCommandEntry("c_wp_spark", VoiceCommandCategory.CAR, "Fondo Spark GT", "Spark GT wallpaper", "Fondo principal Spark GT", "Set Spark GT wallpaper"),
+        VoiceCommandEntry("c_wp_cyber", VoiceCommandCategory.CAR, "Fondo neón", "Neon wallpaper", "Fondo autopista neón", "Set Neon Highway wallpaper"),
+        VoiceCommandEntry("c_wp_mtn", VoiceCommandCategory.CAR, "Fondo montaña", "Mountain wallpaper", "Fondo cumbre atardecer", "Set Sunset Peak wallpaper"),
+        VoiceCommandEntry("c_spark_hide", VoiceCommandCategory.CAR, "Ocultar íconos Spark", "Hide Spark icons", "Cambia a silueta genérica", "Switch to generic silhouette"),
+        VoiceCommandEntry("c_spark_show", VoiceCommandCategory.CAR, "Mostrar íconos Spark", "Show Spark icons", "Muestra marca Spark GT", "Show Spark GT branding"),
+        VoiceCommandEntry("c_sil_coupe", VoiceCommandCategory.CAR, "Silueta cupé", "Coupe silhouette", "Muestra carro cupé sport", "Set Sport Coupe silhouette"),
+        VoiceCommandEntry("c_sil_hatch", VoiceCommandCategory.CAR, "Silueta hatchback", "Hatchback silhouette", "Muestra hatchback urbano", "Set Hatchback silhouette"),
+        VoiceCommandEntry("c_sil_sedan", VoiceCommandCategory.CAR, "Silueta sedán", "Sedan silhouette", "Muestra sedán ejecutivo", "Set Sedan silhouette"),
+        VoiceCommandEntry("c_sil_suv", VoiceCommandCategory.CAR, "Silueta SUV", "SUV silhouette", "Muestra SUV aero", "Set SUV silhouette"),
+        VoiceCommandEntry("c_sil_pickup", VoiceCommandCategory.CAR, "Silueta pickup", "Pickup silhouette", "Muestra camioneta pickup", "Set Pickup silhouette"),
+        VoiceCommandEntry("c_sil_ev", VoiceCommandCategory.CAR, "Silueta eléctrica", "Electric GT silhouette", "Muestra GT eléctrico", "Set Electric GT silhouette"),
+        VoiceCommandEntry("c_sil_min", VoiceCommandCategory.CAR, "Silueta mínima", "Minimal horizon", "Solo horizonte limpio", "Minimal horizon only"),
+        VoiceCommandEntry("c_sil_next", VoiceCommandCategory.CAR, "Cambiar silueta", "Next car silhouette", "Rota entre estilos de carro", "Cycle car silhouettes"),
+
+        // 6. DRIVING, SPEED LIMITS, CALIBRATION & SAFETY (28 commands)
+        VoiceCommandEntry("s_lim_off", VoiceCommandCategory.SAFETY, "Desactivar límite", "Speed limit off", "Apaga alerta de velocidad", "Turn off speed limit alert"),
+        VoiceCommandEntry("s_lim_30", VoiceCommandCategory.SAFETY, "Límite 30", "Speed limit 30", "Alerta a 30 km/h", "Set limit to 30 km/h"),
+        VoiceCommandEntry("s_lim_40", VoiceCommandCategory.SAFETY, "Límite 40", "Speed limit 40", "Alerta a 40 km/h", "Set limit to 40 km/h"),
+        VoiceCommandEntry("s_lim_50", VoiceCommandCategory.SAFETY, "Límite 50", "Speed limit 50", "Alerta a 50 km/h", "Set limit to 50 km/h"),
+        VoiceCommandEntry("s_lim_60", VoiceCommandCategory.SAFETY, "Límite 60", "Speed limit 60", "Alerta a 60 km/h", "Set limit to 60 km/h"),
+        VoiceCommandEntry("s_lim_70", VoiceCommandCategory.SAFETY, "Límite 70", "Speed limit 70", "Alerta a 70 km/h", "Set limit to 70 km/h"),
+        VoiceCommandEntry("s_lim_80", VoiceCommandCategory.SAFETY, "Límite 80", "Speed limit 80", "Alerta a 80 km/h", "Set limit to 80 km/h"),
+        VoiceCommandEntry("s_lim_90", VoiceCommandCategory.SAFETY, "Límite 90", "Speed limit 90", "Alerta a 90 km/h", "Set limit to 90 km/h"),
+        VoiceCommandEntry("s_lim_100", VoiceCommandCategory.SAFETY, "Límite 100", "Speed limit 100", "Alerta a 100 km/h", "Set limit to 100 km/h"),
+        VoiceCommandEntry("s_lim_110", VoiceCommandCategory.SAFETY, "Límite 110", "Speed limit 110", "Alerta a 110 km/h", "Set limit to 110 km/h"),
+        VoiceCommandEntry("s_lim_120", VoiceCommandCategory.SAFETY, "Límite 120", "Speed limit 120", "Alerta a 120 km/h", "Set limit to 120 km/h"),
+        VoiceCommandEntry("s_lim_130", VoiceCommandCategory.SAFETY, "Límite 130", "Speed limit 130", "Alerta a 130 km/h", "Set limit to 130 km/h"),
+        VoiceCommandEntry("s_lim_140", VoiceCommandCategory.SAFETY, "Límite 140", "Speed limit 140", "Alerta a 140 km/h", "Set limit to 140 km/h"),
+        VoiceCommandEntry("s_lim_snd_on", VoiceCommandCategory.SAFETY, "Sonido de límite", "Speed chime on", "Activa pitido de exceso", "Enable overspeed chime"),
+        VoiceCommandEntry("s_lim_snd_off", VoiceCommandCategory.SAFETY, "Sin sonido de límite", "Speed chime off", "Silencia pitido de exceso", "Disable overspeed chime"),
+        VoiceCommandEntry("s_cal_imu", VoiceCommandCategory.SAFETY, "Calibrar sensores", "Calibrate sensors", "Cero inclinación actual", "Zero pitch and roll IMU"),
+        VoiceCommandEntry("s_dyn_auto", VoiceCommandCategory.SAFETY, "Dinámica automática", "Dynamics auto", "Dirección automática IMU", "Auto direction mode"),
+        VoiceCommandEntry("s_dyn_fwd", VoiceCommandCategory.SAFETY, "Simular avance", "Dynamics forward", "Vista de marcha FWD", "Preview forward motion"),
+        VoiceCommandEntry("s_dyn_rev", VoiceCommandCategory.SAFETY, "Simular reversa", "Dynamics reverse", "Vista de reversa REV", "Preview reverse motion"),
+        VoiceCommandEntry("s_trip_rst", VoiceCommandCategory.SAFETY, "Reiniciar viaje", "Reset trip", "Pone distancia y máx. en 0", "Reset trip distance & max"),
+        VoiceCommandEntry("s_bump_clr", VoiceCommandCategory.SAFETY, "Borrar alertas de parqueo", "Clear park alerts", "Reinicia contador de golpes", "Clear Park Watch bump log"),
+        VoiceCommandEntry("s_tun_on", VoiceCommandCategory.SAFETY, "Activar túnel automático", "Tunnel mode on", "Oscurece en túneles", "Auto dark in tunnels"),
+        VoiceCommandEntry("s_tun_off", VoiceCommandCategory.SAFETY, "Desactivar túnel automático", "Tunnel mode off", "No cambia por luz", "Disable tunnel detection"),
+        VoiceCommandEntry("s_gps_sm_on", VoiceCommandCategory.SAFETY, "Suavizado GPS activo", "GPS smoothing on", "Filtra saltos de velocidad", "Enable GPS speed filter"),
+        VoiceCommandEntry("s_gps_sm_off", VoiceCommandCategory.SAFETY, "Suavizado GPS apagado", "GPS smoothing off", "Velocidad cruda instantánea", "Raw GPS speed output"),
+        VoiceCommandEntry("s_lock_on", VoiceCommandCategory.SAFETY, "Activar bloqueo conductor", "Driver lock on", "Bloquea ajustes > 15 km/h", "Enable smart driver lock"),
+        VoiceCommandEntry("s_lock_off", VoiceCommandCategory.SAFETY, "Desactivar bloqueo conductor", "Driver lock off", "Permite editar en marcha", "Disable smart driver lock"),
+        VoiceCommandEntry("s_pass_on", VoiceCommandCategory.SAFETY, "Modo pasajero", "Passenger override", "Desbloqueo temporal", "Temporary passenger unlock"),
+
+        // 7. LIVE TELEMETRY READOUTS & SYSTEM (26 commands)
+        VoiceCommandEntry("i_speed", VoiceCommandCategory.INFO, "Qué velocidad llevo", "What is my speed", "Lee la velocidad actual", "Speak current speed"),
+        VoiceCommandEntry("i_max", VoiceCommandCategory.INFO, "Velocidad máxima", "Max speed", "Lee el pico del viaje", "Speak trip max speed"),
+        VoiceCommandEntry("i_avg", VoiceCommandCategory.INFO, "Velocidad promedio", "Average speed", "Lee el promedio del viaje", "Speak trip average speed"),
+        VoiceCommandEntry("i_trip", VoiceCommandCategory.INFO, "Cuánto he recorrido", "Trip distance", "Lee distancia del viaje", "Speak trip distance"),
+        VoiceCommandEntry("i_time", VoiceCommandCategory.INFO, "Qué hora es", "What time is it", "Dice la hora actual", "Speak current time"),
+        VoiceCommandEntry("i_date", VoiceCommandCategory.INFO, "Qué fecha es hoy", "What is the date", "Dice día y fecha actual", "Speak today's date"),
+        VoiceCommandEntry("i_head", VoiceCommandCategory.INFO, "Hacia dónde voy", "What is my heading", "Lee rumbo de la brújula", "Speak compass heading"),
+        VoiceCommandEntry("i_alt", VoiceCommandCategory.INFO, "Qué altitud hay", "What is altitude", "Lee altitud GPS en metros", "Speak GPS altitude"),
+        VoiceCommandEntry("i_sats", VoiceCommandCategory.INFO, "Cuántos satélites", "How many satellites", "Lee estado de señal GNSS", "Speak GNSS satellite lock"),
+        VoiceCommandEntry("i_pico", VoiceCommandCategory.INFO, "Tengo pico y placa", "Pico y placa status", "Consulta restricción hoy", "Check today's plate rule"),
+        VoiceCommandEntry("i_eco", VoiceCommandCategory.INFO, "Puntaje de manejo", "Eco score", "Lee fluidez del viaje", "Speak trip smoothness score"),
+        VoiceCommandEntry("i_sun", VoiceCommandCategory.INFO, "A qué hora anochece", "Sunset time", "Lee amanecer y atardecer", "Speak sunrise and sunset"),
+        VoiceCommandEntry("i_ram", VoiceCommandCategory.INFO, "Cuánta memoria queda", "RAM status", "Lee memoria RAM libre", "Speak available RAM"),
+        VoiceCommandEntry("i_ram_trim", VoiceCommandCategory.INFO, "Optimizar memoria", "Clean memory", "Libera caché de la app", "Trim AeroDash caches"),
+        VoiceCommandEntry("i_vol", VoiceCommandCategory.INFO, "Qué volumen tengo", "Current volume", "Lee nivel de volumen", "Speak current volume level"),
+        VoiceCommandEntry("i_lim", VoiceCommandCategory.INFO, "Cuál es el límite", "Current speed limit", "Lee límite configurado", "Speak speed limit setting"),
+        VoiceCommandEntry("i_slope", VoiceCommandCategory.INFO, "Cuál es la inclinación", "Road grade", "Lee pendiente e inclinación", "Speak road pitch and roll"),
+        VoiceCommandEntry("i_park_cnt", VoiceCommandCategory.INFO, "Alertas de parqueo", "Park watch status", "Lee golpes registrados", "Speak Park Watch count"),
+        VoiceCommandEntry("i_ota", VoiceCommandCategory.INFO, "Buscar actualizaciones", "Check updates", "Consulta GitHub Releases", "Run OTA update check"),
+        VoiceCommandEntry("i_version", VoiceCommandCategory.INFO, "Qué versión es", "App version", "Lee versión de AeroDash", "Speak AeroDash version"),
+        VoiceCommandEntry("i_tts_on", VoiceCommandCategory.INFO, "Activar respuestas de voz", "Voice replies on", "Habilita confirmación TTS", "Enable TTS replies"),
+        VoiceCommandEntry("i_tts_off", VoiceCommandCategory.INFO, "Silenciar respuestas", "Voice replies off", "Solo texto sin voz TTS", "Disable TTS replies"),
+        VoiceCommandEntry("i_wake_on", VoiceCommandCategory.INFO, "Activar escucha continua", "Wake word on", "Escucha Hey Cole siempre", "Enable wake word"),
+        VoiceCommandEntry("i_wake_off", VoiceCommandCategory.INFO, "Pausar escucha continua", "Wake word off", "Solo activación por botón", "Pause wake word listening"),
+        VoiceCommandEntry("i_asst_off", VoiceCommandCategory.INFO, "Desactivar asistente", "Disable assistant", "Apaga Cole Assistant", "Turn off Cole Assistant"),
+        VoiceCommandEntry("i_repeat_cmd", VoiceCommandCategory.INFO, "Repetir último comando", "Repeat last command", "Ejecuta el comando previo", "Re-run previous command"),
+
+        // 8. APP LAUNCH SHORTCUTS (10 commands — plus dynamic "abre <cualquier app>")
+        VoiceCommandEntry("a_maps", VoiceCommandCategory.APPS, "Abre mapas", "Open maps", "Lanza Magic Earth", "Launch Magic Earth"),
+        VoiceCommandEntry("a_spotify", VoiceCommandCategory.APPS, "Abre Spotify", "Open Spotify", "Busca y abre Spotify", "Launch Spotify if installed"),
+        VoiceCommandEntry("a_youtube", VoiceCommandCategory.APPS, "Abre YouTube", "Open YouTube", "Busca y abre YouTube", "Launch YouTube if installed"),
+        VoiceCommandEntry("a_waze", VoiceCommandCategory.APPS, "Abre Waze", "Open Waze", "Busca y abre Waze", "Launch Waze if installed"),
+        VoiceCommandEntry("a_whatsapp", VoiceCommandCategory.APPS, "Abre WhatsApp", "Open WhatsApp", "Busca y abre WhatsApp", "Launch WhatsApp if installed"),
+        VoiceCommandEntry("a_phone", VoiceCommandCategory.APPS, "Abre teléfono", "Open phone", "Abre marcador telefónico", "Open phone dialer"),
+        VoiceCommandEntry("a_bt", VoiceCommandCategory.APPS, "Ajustes Bluetooth", "Open Bluetooth", "Abre configuración Bluetooth", "Open Bluetooth settings"),
+        VoiceCommandEntry("a_wifi", VoiceCommandCategory.APPS, "Ajustes Wi-Fi", "Open Wi-Fi", "Abre configuración Wi-Fi", "Open Wi-Fi settings"),
+        VoiceCommandEntry("a_sys", VoiceCommandCategory.APPS, "Ajustes Android", "Open Android settings", "Abre ajustes del sistema", "Open Android settings"),
+        VoiceCommandEntry("a_any", VoiceCommandCategory.APPS, "Abre [nombre de app]", "Open [app name]", "Abre cualquier app instalada", "Launch any installed app", false),
+
+        // 9. HELP & CATEGORY GUIDES (10 commands)
+        VoiceCommandEntry("h_all", VoiceCommandCategory.HELP, "Ayuda", "Help", "Muestra todos los comandos", "Show all 200+ commands"),
+        VoiceCommandEntry("h_cmds", VoiceCommandCategory.HELP, "Comandos", "Commands", "Abre guía interactiva", "Open interactive guide"),
+        VoiceCommandEntry("h_what", VoiceCommandCategory.HELP, "Qué puedes hacer", "What can you do", "Lista funciones de Cole", "List Cole capabilities"),
+        VoiceCommandEntry("h_media", VoiceCommandCategory.HELP, "Ayuda de música", "Music help", "Comandos de DashBeat y EQ", "DashBeat & EQ commands"),
+        VoiceCommandEntry("h_vol", VoiceCommandCategory.HELP, "Ayuda de volumen", "Volume help", "Comandos de volumen 0-100%", "Volume 0-100% commands"),
+        VoiceCommandEntry("h_nav", VoiceCommandCategory.HELP, "Ayuda de mapas", "Maps help", "POIs y rutas Magic Earth", "Magic Earth & POI routes"),
+        VoiceCommandEntry("h_car", VoiceCommandCategory.HELP, "Ayuda del carro", "Car help", "Siluetas, temas y colores", "Silhouettes & themes"),
+        VoiceCommandEntry("h_safe", VoiceCommandCategory.HELP, "Ayuda de conducción", "Driving help", "Límites, viaje y sensores", "Limits, trip & IMU"),
+        VoiceCommandEntry("h_info", VoiceCommandCategory.HELP, "Ayuda de información", "Info help", "Hora, GPS, Pico y Placa", "Time, GPS & status queries"),
+        VoiceCommandEntry("h_close", VoiceCommandCategory.HELP, "Cerrar ayuda", "Close help", "Oculta la guía de comandos", "Hide command guide")
+    )
+
+    val totalCount: Int get() = entries.size
+
+    fun filterBy(categoryId: String, search: String = ""): List<VoiceCommandEntry> {
+        val normSearch = VoiceCommandParser.normalizeText(search)
+        return entries.filter { entry ->
+            val catOk = categoryId == VoiceCommandCategory.ALL.id || entry.category.id == categoryId
+            if (!catOk) return@filter false
+            if (normSearch.isBlank()) return@filter true
+            val hay = VoiceCommandParser.normalizeText(
+                "${entry.esPhrase} ${entry.enPhrase} ${entry.descriptionEs} ${entry.descriptionEn} ${entry.category.labelEs} ${entry.category.labelEn}"
+            )
+            hay.contains(normSearch)
+        }
+    }
+}

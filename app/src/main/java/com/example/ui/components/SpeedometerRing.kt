@@ -40,13 +40,16 @@ import androidx.compose.ui.window.Dialog
 import com.example.R
 import com.example.model.DashboardState
 import com.example.model.GaugeSkin
+import com.example.model.VehicleSilhouette
 import com.example.ui.theme.AeroBodyFont
 import com.example.ui.theme.AeroDisplayFont
 import com.example.ui.theme.AeroHeaderFont
 import com.example.ui.theme.SpeedGaugeDanger
 import com.example.ui.theme.SpeedGaugeWarning
 import com.example.ui.theme.contrastOn
+import com.example.util.aeroString
 import com.example.util.glassmorphicSurface
+import com.example.util.tr
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -165,12 +168,12 @@ fun SpeedometerRing(
                                     isDriverLocked -> Icons.Default.Lock
                                     else -> Icons.Default.Speed
                                 },
-                                contentDescription = "Switch Gauge Skin",
+                                contentDescription = tr("Switch Gauge Skin", "Cambiar diseño del velocímetro"),
                                 tint = gaugeColor,
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
-                                text = if (isSignalLost) "GPS LOST" else state.gaugeSkin.title.uppercase(),
+                                text = if (isSignalLost) tr("GPS LOST", "SIN GPS") else state.gaugeSkin.title.uppercase(),
                                 fontFamily = AeroHeaderFont,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Black,
@@ -187,7 +190,7 @@ fun SpeedometerRing(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Flip,
-                                contentDescription = "Mirror HUD for Windshield",
+                                contentDescription = tr("Mirror HUD for Windshield", "Invertir HUD para parabrisas"),
                                 tint = if (state.isHudMirrored) contrastOn(accent) else accent,
                                 modifier = Modifier
                                     .padding(6.dp)
@@ -217,13 +220,13 @@ fun SpeedometerRing(
                         if (isExceeded) {
                             Icon(
                                 imageVector = Icons.Default.Warning,
-                                contentDescription = "Limit Exceeded",
+                                contentDescription = tr("Limit Exceeded", "Límite superado"),
                                 tint = SpeedGaugeDanger,
                                 modifier = Modifier.size(13.dp)
                             )
                         }
                         Text(
-                            text = if (state.speedLimitThresholdKmh > 0) "LIM ${state.speedLimitThresholdKmh}" else "LIM OFF",
+                            text = if (state.speedLimitThresholdKmh > 0) "LIM ${state.speedLimitThresholdKmh}" else tr("LIM OFF", "LIM NO"),
                             fontFamily = AeroHeaderFont,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Black,
@@ -269,6 +272,17 @@ fun SpeedometerRing(
                                 val topLeft = Offset((width - diameter) / 2f, (height - diameter) / 2f)
                                 val arcSize = Size(diameter, diameter)
                                 val center = Offset(width / 2f, height / 2f)
+
+                                // Subtle outer ambient glow ring
+                                drawArc(
+                                    color = gaugeColor.copy(alpha = if (isDark) 0.14f * underglowPulse else 0.10f * underglowPulse),
+                                    startAngle = 150f,
+                                    sweepAngle = 240f,
+                                    useCenter = false,
+                                    topLeft = topLeft,
+                                    size = arcSize,
+                                    style = Stroke(width = strokeWidth * 1.65f, cap = StrokeCap.Round)
+                                )
 
                                 // Background Arc Track
                                 drawArc(
@@ -371,19 +385,55 @@ fun SpeedometerRing(
                                         strokeWidth = if (isMajor) 2.5.dp.toPx() else 1.dp.toPx()
                                     )
                                 }
+
+                                // Speed Limit Threshold Marker directly on the 240° arc
+                                if (state.speedLimitThresholdKmh > 0) {
+                                    val limRatio = (state.speedLimitThresholdKmh / maxGaugeSpeed).coerceIn(0f, 1f)
+                                    val limRad = Math.toRadians((150f + limRatio * 240f).toDouble())
+                                    val rIn = diameter / 2f - strokeWidth * 0.78f
+                                    val rOut = diameter / 2f + strokeWidth * 0.92f
+                                    drawLine(
+                                        color = SpeedGaugeDanger,
+                                        start = Offset(
+                                            (center.x + rIn * cos(limRad)).toFloat(),
+                                            (center.y + rIn * sin(limRad)).toFloat()
+                                        ),
+                                        end = Offset(
+                                            (center.x + rOut * cos(limRad)).toFloat(),
+                                            (center.y + rOut * sin(limRad)).toFloat()
+                                        ),
+                                        strokeWidth = 3.5.dp.toPx(),
+                                        cap = StrokeCap.Round
+                                    )
+                                    drawCircle(
+                                        color = SpeedGaugeDanger,
+                                        radius = 3.5.dp.toPx(),
+                                        center = Offset(
+                                            (center.x + (rOut + 2.dp.toPx()) * cos(limRad)).toFloat(),
+                                            (center.y + (rOut + 2.dp.toPx()) * sin(limRad)).toFloat()
+                                        )
+                                    )
+                                }
                             }
                         }
 
                         // Center Velocity Readout
+                        val showPedestal = !state.hideSparkGtIcons || state.vehicleSilhouette != VehicleSilhouette.NONE_HORIZON
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
-                            modifier = Modifier.offset(y = if (isCompact) (-10).dp else (-14).dp)
+                            modifier = Modifier.offset(
+                                y = if (!showPedestal) 0.dp else if (isCompact) (-10).dp else (-14).dp
+                            )
                         ) {
                             Text(
                                 text = if (hasFix) "$currentSpeedKmh" else "--",
                                 fontFamily = AeroDisplayFont,
-                                fontSize = if (skin == GaugeSkin.NIGHT_HUD) (speedFontSize.value * 1.15f).sp else speedFontSize,
+                                fontSize = if (skin == GaugeSkin.NIGHT_HUD || !showPedestal) {
+                                    (speedFontSize.value * 1.12f).sp
+                                } else {
+                                    speedFontSize
+                                },
                                 fontWeight = FontWeight.Black,
                                 color = when {
                                     isSignalLost -> Color(0xFFFFB300)
@@ -394,8 +444,8 @@ fun SpeedometerRing(
                             )
                             Text(
                                 text = when {
-                                    isSignalLost -> "NO SAT"
-                                    isExceeded -> "SLOW DOWN"
+                                    isSignalLost -> aeroString(R.string.label_no_sat)
+                                    isExceeded -> aeroString(R.string.label_slow_down)
                                     skin == GaugeSkin.NIGHT_HUD -> "KM/H · HUD"
                                     else -> "KM/H"
                                 },
@@ -406,32 +456,50 @@ fun SpeedometerRing(
                             )
                         }
 
-                        // Spark GT Hero Car Pedestal nestled in the lower opening of the speedometer ring
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(bottom = if (isCompact) 2.dp else 4.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(
-                                    Brush.radialGradient(
-                                        listOf(
-                                            gaugeColor.copy(alpha = 0.34f),
-                                            secondary.copy(alpha = 0.14f),
-                                            Color.Transparent
+                        // Lower Pedestal: Spark GT photo OR compact animated generic car silhouette
+                        if (showPedestal) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(bottom = if (isCompact) 2.dp else 4.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(
+                                        Brush.radialGradient(
+                                            listOf(
+                                                gaugeColor.copy(alpha = 0.34f),
+                                                secondary.copy(alpha = 0.14f),
+                                                Color.Transparent
+                                            )
                                         )
                                     )
-                                )
-                                .padding(horizontal = 12.dp, vertical = 2.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.spark_gt),
-                                contentDescription = "Chevrolet Spark GT",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier
-                                    .height(if (isCompact) 36.dp else 46.dp)
-                                    .width(if (isCompact) 76.dp else 96.dp)
-                            )
+                                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (!state.hideSparkGtIcons) {
+                                    Image(
+                                        painter = painterResource(id = R.drawable.spark_gt),
+                                        contentDescription = "Chevrolet Spark GT",
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier
+                                            .height(if (isCompact) 36.dp else 46.dp)
+                                            .width(if (isCompact) 76.dp else 96.dp)
+                                    )
+                                } else {
+                                    CarSilhouetteCanvas(
+                                        silhouette = state.vehicleSilhouette,
+                                        accentColor = gaugeColor,
+                                        secondaryColor = secondary,
+                                        speedKmh = currentSpeedKmh,
+                                        pitchDegrees = state.vehicleAttitude.pitchDegrees,
+                                        isDarkTheme = isDark,
+                                        isBraking = state.vehicleAttitude.longitudinalAccelMps2 < -1.2f,
+                                        showRoadLines = false,
+                                        modifier = Modifier
+                                            .height(if (isCompact) 32.dp else 42.dp)
+                                            .width(if (isCompact) 76.dp else 96.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -478,7 +546,7 @@ fun SpeedometerRing(
 
                     Text(
                         text = timer.bestZeroToSixtySec?.let {
-                            "${timer.statusLabel} · BEST ${String.format("%.1fs", it)}"
+                            "${timer.statusLabel} · ${tr("BEST", "MEJOR")} ${String.format("%.1fs", it)}"
                         } ?: timer.statusLabel,
                         fontFamily = AeroDisplayFont,
                         fontSize = 10.sp,
@@ -503,7 +571,7 @@ fun SpeedometerRing(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TelemetryMetric(
-                    label = "HEADING",
+                    label = tr("HEADING", "RUMBO"),
                     value = state.gpsStats.headingFormatted,
                     valueColor = gaugeColor
                 )
@@ -512,7 +580,7 @@ fun SpeedometerRing(
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
                 )
                 TelemetryMetric(
-                    label = "MAX",
+                    label = tr("MAX", "MÁX"),
                     value = "$maxSpeedKmh km/h",
                     valueColor = MaterialTheme.colorScheme.onSurface
                 )
@@ -521,7 +589,7 @@ fun SpeedometerRing(
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
                 )
                 TelemetryMetric(
-                    label = "TRIP",
+                    label = tr("TRIP", "VIAJE"),
                     value = state.tripDistanceFormatted,
                     valueColor = MaterialTheme.colorScheme.onSurface
                 )
@@ -590,7 +658,7 @@ private fun SpeedLimitConfigDialog(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(
-                text = "SPEED LIMIT ALERT",
+                text = tr("SPEED LIMIT ALERT", "ALERTA LÍMITE DE VELOCIDAD"),
                 fontFamily = AeroHeaderFont,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Black,
@@ -619,7 +687,7 @@ private fun SpeedLimitConfigDialog(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(
-                                        text = if (lim == 0) "OFF" else "$lim\nkm/h",
+                                        text = if (lim == 0) tr("OFF", "NO") else "$lim\nkm/h",
                                         fontFamily = AeroHeaderFont,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
@@ -652,7 +720,7 @@ private fun SpeedLimitConfigDialog(
                         tint = accentColor
                     )
                     Text(
-                        text = "Audio Alert Beep",
+                        text = tr("Audio Alert Beep", "Pitido de alerta sonora"),
                         fontFamily = AeroBodyFont,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -673,7 +741,7 @@ private fun SpeedLimitConfigDialog(
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
             ) {
-                Text("CLOSE", color = contrastOn(accentColor), fontWeight = FontWeight.Bold)
+                Text(tr("CLOSE", "CERRAR"), color = contrastOn(accentColor), fontWeight = FontWeight.Bold)
             }
         }
     }

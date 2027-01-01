@@ -50,7 +50,9 @@ import com.example.ui.theme.AeroBodyFont
 import com.example.ui.theme.AeroDisplayFont
 import com.example.ui.theme.AeroHeaderFont
 import com.example.ui.theme.contrastOn
+import com.example.util.LocalAeroLocale
 import com.example.util.glassmorphicSurface
+import com.example.util.tr
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.*
@@ -95,13 +97,13 @@ fun CompassTelemetryCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ExpressiveCardHeader(Icons.Default.Explore, "COMPASS & GNSS", accent)
+                ExpressiveCardHeader(Icons.Default.Explore, tr("COMPASS & GNSS", "BRÚJULA Y GNSS"), accent)
                 Surface(
                     shape = RoundedCornerShape(50),
                     color = if (hasFix) accent.copy(alpha = 0.18f) else Color(0x28FFB300)
                 ) {
                     Text(
-                        text = if (hasFix) "${gps.satellitesUsedInFix}/${gps.satellitesCount} SAT" else "SEARCHING",
+                        text = if (hasFix) "${gps.satellitesUsedInFix}/${gps.satellitesCount} SAT" else tr("SEARCHING", "BUSCANDO"),
                         fontFamily = AeroHeaderFont,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Black,
@@ -171,7 +173,7 @@ fun CompassTelemetryCard(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = if (hasFix) "BEARING" else "NO GPS FIX",
+                            text = if (hasFix) tr("BEARING", "RUMBO") else tr("NO GPS FIX", "SIN SEÑAL GPS"),
                             fontFamily = AeroBodyFont,
                             fontSize = 10.sp,
                             color = if (hasFix) accent else Color(0xFFFFB300),
@@ -187,19 +189,19 @@ fun CompassTelemetryCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 MetricTile(
-                    label = "ALTITUDE",
+                    label = tr("ALTITUDE", "ALTITUD"),
                     value = if (hasFix && gps.altitudeMeters != null) "${gps.altitudeMeters.toInt()} m" else "--",
                     accent = accent,
                     modifier = Modifier.weight(1f)
                 )
                 MetricTile(
-                    label = "ACCURACY",
+                    label = tr("ACCURACY", "PRECISIÓN"),
                     value = if (hasFix && gps.accuracyMeters != null) "±${gps.accuracyMeters.toInt()} m" else "--",
                     accent = secondary,
                     modifier = Modifier.weight(1f)
                 )
                 MetricTile(
-                    label = "SIGNAL",
+                    label = tr("SIGNAL", "SEÑAL"),
                     value = if (hasFix) "${String.format("%.0f", gps.snrAverage)} dB" else "--",
                     accent = accent,
                     modifier = Modifier.weight(1f)
@@ -248,7 +250,7 @@ fun TripComputerCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ExpressiveCardHeader(Icons.Default.Route, "TRIP COMPUTER", accent)
+            ExpressiveCardHeader(Icons.Default.Route, tr("TRIP COMPUTER", "COMPUTADORA DE VIAJE"), accent)
             FilledTonalButton(
                 onClick = onResetTrip,
                 shape = RoundedCornerShape(50),
@@ -263,7 +265,7 @@ fun TripComputerCard(
             ) {
                 Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(14.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("RESET", fontFamily = AeroHeaderFont, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                Text(tr("RESET", "REINICIAR"), fontFamily = AeroHeaderFont, fontSize = 10.sp, fontWeight = FontWeight.Black)
             }
         }
 
@@ -283,7 +285,7 @@ fun TripComputerCard(
             ) {
                 Column {
                     Text(
-                        text = "DISTANCE",
+                        text = tr("DISTANCE", "DISTANCIA"),
                         fontFamily = AeroBodyFont,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
@@ -299,7 +301,7 @@ fun TripComputerCard(
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = "DRIVE TIME",
+                        text = tr("DRIVE TIME", "TIEMPO"),
                         fontFamily = AeroBodyFont,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
@@ -322,19 +324,19 @@ fun TripComputerCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             MetricTile(
-                label = "AVG PACE",
+                label = tr("AVG PACE", "PROMEDIO"),
                 value = "${state.averageTripSpeedKmh} km/h",
                 accent = accent,
                 modifier = Modifier.weight(1f)
             )
             MetricTile(
-                label = "PEAK",
+                label = tr("PEAK", "MÁXIMA"),
                 value = "${state.maxSpeedKmhFormatted} km/h",
                 accent = secondary,
                 modifier = Modifier.weight(1f)
             )
             MetricTile(
-                label = "0–60 BEST",
+                label = tr("0–60 BEST", "MEJOR 0–60"),
                 value = state.launchTimer.bestZeroToSixtySec?.let { String.format("%.1fs", it) } ?: "--",
                 accent = accent,
                 modifier = Modifier.weight(1f)
@@ -368,11 +370,11 @@ fun SparkGtGarageCard(
     )
 
     val driveState = when {
-        state.gpsStats.isSignalLost || !state.gpsStats.isLocked -> "GPS STANDBY"
-        speed == 0 -> "PARKED"
-        speed < 50 -> "CITY CRUISE"
-        speed < 95 -> "HIGHWAY"
-        else -> "GT SPRINT"
+        state.gpsStats.isSignalLost || !state.gpsStats.isLocked -> tr("GPS STANDBY", "GPS ESPERA")
+        speed == 0 -> tr("PARKED", "ESTACIONADO")
+        speed < 50 -> tr("CITY CRUISE", "CIUDAD")
+        speed < 95 -> tr("HIGHWAY", "AUTOPISTA")
+        else -> tr("GT SPRINT", "MODO SPORT")
     }
 
     Column(
@@ -393,7 +395,13 @@ fun SparkGtGarageCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ExpressiveCardHeader(Icons.Default.DirectionsCar, "SPARK GT GARAGE", accent)
+            ExpressiveCardHeader(
+                Icons.Default.DirectionsCar,
+                com.example.util.aeroString(
+                    if (state.hideSparkGtIcons) R.string.label_vehicle_garage else R.string.label_spark_garage
+                ),
+                accent
+            )
             Surface(
                 shape = RoundedCornerShape(50),
                 color = accent.copy(alpha = 0.22f)
@@ -443,14 +451,30 @@ fun SparkGtGarageCard(
                     center = Offset(size.width * 0.43f, size.height * 0.55f)
                 )
             }
-            Image(
-                painter = painterResource(id = R.drawable.spark_gt),
-                contentDescription = "Chevrolet Spark GT",
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxWidth(0.86f)
-                    .fillMaxHeight(0.84f)
-            )
+            if (!state.hideSparkGtIcons) {
+                Image(
+                    painter = painterResource(id = R.drawable.spark_gt),
+                    contentDescription = "Chevrolet Spark GT",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxWidth(0.86f)
+                        .fillMaxHeight(0.84f)
+                )
+            } else {
+                CarSilhouetteCanvas(
+                    silhouette = state.vehicleSilhouette,
+                    accentColor = accent,
+                    secondaryColor = secondary,
+                    speedKmh = speed,
+                    pitchDegrees = state.vehicleAttitude.pitchDegrees,
+                    isDarkTheme = isDark,
+                    isBraking = state.vehicleAttitude.longitudinalAccelMps2 < -1.2f,
+                    showRoadLines = true,
+                    modifier = Modifier
+                        .fillMaxWidth(0.92f)
+                        .fillMaxHeight(0.84f)
+                )
+            }
         }
 
         // Splits + Quick Actions
@@ -490,7 +514,7 @@ fun SparkGtGarageCard(
                     .weight(1f)
                     .heightIn(min = 44.dp)
             ) {
-                Text(if (isDriverLocked) "LOCKED" else state.gaugeSkin.title, fontFamily = AeroHeaderFont, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(if (isDriverLocked) tr("LOCKED", "BLOQ.") else state.gaugeSkin.title, fontFamily = AeroHeaderFont, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
             Button(
                 onClick = { if (!isDriverLocked) onOpenPersonalizeStudio() },
@@ -500,7 +524,7 @@ fun SparkGtGarageCard(
                     .weight(1f)
                     .heightIn(min = 44.dp)
             ) {
-                Text(if (isDriverLocked) "PARK TO EDIT" else "CUSTOMIZE", fontFamily = AeroHeaderFont, fontSize = 10.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                Text(if (isDriverLocked) tr("PARK TO EDIT", "ESTACIONA") else tr("CUSTOMIZE", "PERSONALIZAR"), fontFamily = AeroHeaderFont, fontSize = 10.sp, fontWeight = FontWeight.Black, maxLines = 1)
             }
         }
     }
@@ -521,14 +545,15 @@ fun ZenClockCard(
     var amPm by remember { mutableStateOf("PM") }
     var fullDate by remember { mutableStateOf("Today") }
 
-    LaunchedEffect(Unit) {
-        val tFmt = SimpleDateFormat("h:mm", Locale.getDefault())
-        val apFmt = SimpleDateFormat("a", Locale.getDefault())
-        val dFmt = SimpleDateFormat("EEEE, MMM d", Locale.getDefault())
+    val activeLocale = LocalAeroLocale.current
+    LaunchedEffect(activeLocale) {
+        val tFmt = SimpleDateFormat("h:mm", activeLocale)
+        val apFmt = SimpleDateFormat("a", activeLocale)
+        val dFmt = SimpleDateFormat("EEEE, MMM d", activeLocale)
         while (true) {
             val now = Date()
             timeMain = tFmt.format(now)
-            amPm = apFmt.format(now).uppercase()
+            amPm = apFmt.format(now).uppercase(activeLocale)
             fullDate = dFmt.format(now)
             delay(1000L)
         }
@@ -552,7 +577,7 @@ fun ZenClockCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ExpressiveCardHeader(Icons.Default.Schedule, "COCKPIT CLOCK", accent)
+            ExpressiveCardHeader(Icons.Default.Schedule, tr("COCKPIT CLOCK", "RELOJ DE CABINA"), accent)
             Surface(
                 shape = RoundedCornerShape(50),
                 color = secondary.copy(alpha = 0.22f)
@@ -620,7 +645,7 @@ fun ZenClockCard(
             ) {
                 Icon(Icons.Default.BrightnessLow, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("DIMMER", fontFamily = AeroHeaderFont, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                Text(tr("DIMMER", "ATENUAR"), fontFamily = AeroHeaderFont, fontSize = 10.sp, fontWeight = FontWeight.Black)
             }
 
             FilledTonalButton(
@@ -636,7 +661,7 @@ fun ZenClockCard(
             ) {
                 Icon(Icons.Default.WbTwilight, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("MODE", fontFamily = AeroHeaderFont, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                Text(tr("MODE", "MODO"), fontFamily = AeroHeaderFont, fontSize = 10.sp, fontWeight = FontWeight.Black)
             }
         }
     }
@@ -677,7 +702,7 @@ fun CabinDspCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ExpressiveCardHeader(Icons.Default.Equalizer, "CABIN SOUNDSTAGE", accent)
+            ExpressiveCardHeader(Icons.Default.Equalizer, tr("CABIN SOUNDSTAGE", "SONIDO DE CABINA"), accent)
             if (!profile.isNullOrBlank()) {
                 Surface(
                     shape = RoundedCornerShape(50),
@@ -736,7 +761,7 @@ fun CabinDspCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "BASS BOOST",
+                    text = tr("BASS BOOST", "REFUERZO GRAVES"),
                     fontFamily = AeroHeaderFont,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
@@ -799,14 +824,14 @@ fun DriveLaunchpadCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ExpressiveCardHeader(Icons.Default.Apps, "DRIVE LAUNCHPAD", accent)
+            ExpressiveCardHeader(Icons.Default.Apps, tr("DRIVE LAUNCHPAD", "LANZADOR RÁPIDO"), accent)
             Surface(
                 shape = RoundedCornerShape(50),
                 color = accent.copy(alpha = 0.2f),
                 onClick = onOpenAppDrawer
             ) {
                 Text(
-                    text = "ALL APPS",
+                    text = tr("ALL APPS", "TODAS"),
                     fontFamily = AeroHeaderFont,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Black,
@@ -857,7 +882,7 @@ fun DriveLaunchpadCard(
         ) {
             Icon(Icons.Default.MusicNote, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(6.dp))
-            Text("OPEN DASHBEAT", fontFamily = AeroHeaderFont, fontSize = 11.sp, fontWeight = FontWeight.Black)
+            Text(tr("OPEN DASHBEAT", "ABRIR DASHBEAT"), fontFamily = AeroHeaderFont, fontSize = 11.sp, fontWeight = FontWeight.Black)
         }
     }
 }

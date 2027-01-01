@@ -31,6 +31,7 @@ import com.example.voice.KwsAssetHelper
 import com.example.voice.KwsModelPaths
 import com.example.voice.VoiceAssistantBus
 import com.example.voice.VoiceCommandHandler
+import com.example.voice.VoiceCommandParser
 import com.k2fsa.sherpa.onnx.EndpointConfig
 import com.k2fsa.sherpa.onnx.EndpointRule
 import com.k2fsa.sherpa.onnx.FeatureConfig
@@ -238,10 +239,7 @@ class WakeWordService : Service() {
         fun stop(context: Context) {
             desiredTarget = AudioStreamTarget.MUTED_HAL_WARM
             val appCtx = context.applicationContext
-            activeInstance?.let { inst ->
-                inst.stopCaptureLoop()
-                inst.releaseAllEngines()
-            }
+            activeInstance?.requestSafeStop()
             VoiceAssistantBus.setAssistantState(VoiceAssistantState.DISABLED)
             try {
                 appCtx.stopService(Intent(appCtx, WakeWordService::class.java))
@@ -282,18 +280,18 @@ class WakeWordService : Service() {
                 endpointConfig = EndpointConfig(
                     rule1 = EndpointRule(
                         mustContainNonSilence = false,
-                        minTrailingSilence = 5.5f,
+                        minTrailingSilence = 4.5f,
                         minUtteranceLength = 0.0f
                     ),
                     rule2 = EndpointRule(
                         mustContainNonSilence = true,
-                        minTrailingSilence = 1.5f,
+                        minTrailingSilence = 0.65f,
                         minUtteranceLength = 0.0f
                     ),
                     rule3 = EndpointRule(
                         mustContainNonSilence = false,
                         minTrailingSilence = 0.0f,
-                        minUtteranceLength = 6.0f
+                        minUtteranceLength = 5.5f
                     )
                 ),
                 enableEndpoint = true,
@@ -309,6 +307,9 @@ class WakeWordService : Service() {
 
     @Volatile
     private var isListeningActive = false
+
+    @Volatile
+    private var isStopping = false
 
     @Volatile
     private var currentThreshold = 0.22f
@@ -700,21 +701,26 @@ class WakeWordService : Service() {
                         synchronized(engineLock) {
                             val kws = keywordSpotter
                             val stream = kwsStream
-                            if (kws != null && stream != null) {
-                                val slice = if (read == floatBuf.size) floatBuf else floatBuf.copyOf(read)
-                                stream.acceptWaveform(slice, SAMPLE_RATE)
-                                while (kws.isReady(stream)) {
-                                    kws.decode(stream)
-                                }
-                                val result = kws.getResult(stream)
-                                if (result.keyword.isNotBlank()) {
-                                    matchedKeyword = result.keyword
-                                    kws.reset(stream)
+                            if (kws != null && stream != null && !isStopping) {
+                                try {
+                                    val slice = if (read == floatBuf.size) floatBuf else floatBuf.copyOf(read)
+                                    stream.acceptWaveform(slice, SAMPLE_RATE)
+                                    while (kws.isReady(stream)) {
+                                        kws.decode(stream)
+                                    }
+                                    val result = kws.getResult(stream)
+                                    if (result.keyword.isNotBlank()) {
+                                        matchedKeyword = result.keyword
+                                        kws.reset(stream)
+                                    }
+                                } catch (t: Throwable) {
+                                    Log.w(TAG, "KWS native frame guarded: ${t.message}")
+                                    try { kws.reset(stream) } catch (_: Throwable) {}
                                 }
                             }
                         }
 
-                        if (matchedKeyword.isNotBlank()) {
+                        if (matchedKeyword.isNotBlank() && !isStopping) {
                             val canonicalTag = KwsAssetHelper.normalizeWakeTag(matchedKeyword)
                             Log.i(TAG, "Wake word detected! raw='$matchedKeyword' -> tag='$canonicalTag'")
                             desiredTarget = AudioStreamTarget.MUTED_HAL_WARM
@@ -731,35 +737,49 @@ class WakeWordService : Service() {
                         var completedGenId: Long? = null
                         var completedTranscript = ""
                         var updatedPartial: String? = null
+                        var instantHit = false
 
                         synchronized(engineLock) {
                             val rec = onlineRecognizer
                             val stream = sttStream
-                            if (rec != null && stream != null) {
-                                val slice = if (read == floatBuf.size) floatBuf else floatBuf.copyOf(read)
-                                stream.acceptWaveform(slice, SAMPLE_RATE)
-                                while (rec.isReady(stream)) {
-                                    rec.decode(stream)
-                                }
-
-                                val currentText = rec.getResult(stream).text.trim()
-                                if (currentText.isNotBlank()) {
-                                    sttLatestNonBlank = currentText
-                                    if (currentText != sttLastPartial) {
-                                        sttLastPartial = currentText
-                                        updatedPartial = currentText
+                            if (rec != null && stream != null && !isStopping) {
+                                try {
+                                    val slice = if (read == floatBuf.size) floatBuf else floatBuf.copyOf(read)
+                                    stream.acceptWaveform(slice, SAMPLE_RATE)
+                                    while (rec.isReady(stream)) {
+                                        rec.decode(stream)
                                     }
-                                }
 
-                                val elapsedMs = SystemClock.elapsedRealtime() - sttSessionStartMs
-                                val isEndpoint = rec.isEndpoint(stream)
-                                val isTimeout = elapsedMs >= COMMAND_MAX_DURATION_MS
+                                    val currentText = rec.getResult(stream).text.trim()
+                                    if (currentText.isNotBlank()) {
+                                        sttLatestNonBlank = currentText
+                                        if (currentText != sttLastPartial) {
+                                            sttLastPartial = currentText
+                                            updatedPartial = currentText
+                                        }
+                                    }
 
-                                if (isEndpoint || isTimeout) {
-                                    desiredTarget = AudioStreamTarget.MUTED_HAL_WARM
-                                    completedTranscript = currentText.ifBlank { sttLatestNonBlank }
-                                    completedGenId = activeSttGenerationId
-                                    rec.reset(stream)
+                                    val elapsedMs = SystemClock.elapsedRealtime() - sttSessionStartMs
+                                    // INSTANT EXECUTION: fire immediately on unambiguous command phrase!
+                                    val instantCmd = if (elapsedMs >= 260L && currentText.length >= 3) {
+                                        VoiceCommandParser.matchInstantCommand(
+                                            currentText,
+                                            VoiceAssistantBus.uiState.value.localeMode
+                                        )
+                                    } else null
+                                    val isEndpoint = rec.isEndpoint(stream)
+                                    val isTimeout = elapsedMs >= COMMAND_MAX_DURATION_MS
+
+                                    if (instantCmd != null || isEndpoint || isTimeout) {
+                                        instantHit = instantCmd != null
+                                        desiredTarget = AudioStreamTarget.MUTED_HAL_WARM
+                                        completedTranscript = currentText.ifBlank { sttLatestNonBlank }
+                                        completedGenId = activeSttGenerationId
+                                        rec.reset(stream)
+                                    }
+                                } catch (t: Throwable) {
+                                    Log.w(TAG, "STT native frame guarded: ${t.message}")
+                                    try { rec.reset(stream) } catch (_: Throwable) {}
                                 }
                             }
                         }
@@ -770,12 +790,14 @@ class WakeWordService : Service() {
                         }
 
                         if (completedGenId != null) {
-                            Log.i(TAG, "Sherpa-ONNX STT complete (gen=$completedGenId): '$completedTranscript'")
+                            Log.i(TAG, "STT complete (gen=$completedGenId, instant=$instantHit): '$completedTranscript'")
                             VoiceCommandHandler.onSttResultReady(completedGenId!!, completedTranscript)
                         }
                     }
                 }
             }
+        } catch (t: Throwable) {
+            Log.e(TAG, "Audio loop terminated safely: ${t.message}")
         } finally {
             releaseAudioRecordOnly()
         }
@@ -830,6 +852,19 @@ class WakeWordService : Service() {
             }
         }
         return null
+    }
+
+    private fun requestSafeStop() {
+        isStopping = true
+        isListeningActive = false
+        initJob?.cancel()
+        sttWarmJob?.cancel()
+        captureThread?.interrupt()
+        // Never release native Sherpa-ONNX engines synchronously on the UI thread while initJob may hold engineLock
+        serviceScope.launch {
+            stopCaptureLoop()
+            releaseAllEngines()
+        }
     }
 
     private fun stopCaptureLoop() {
@@ -950,9 +985,9 @@ class WakeWordService : Service() {
         val pendingIntent = PendingIntent.getActivity(this, 0, launchIntent, piFlags)
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Cole Assistant · Offline Voice")
-            .setContentText("Colediverti KWS + instant-switch offline command STT")
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("Cole Assistant · Voz Offline")
+            .setContentText("Escucha activa offline y comandos instantáneos")
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentIntent(pendingIntent)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)

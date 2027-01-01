@@ -13,6 +13,30 @@ enum class ThemeMode(val label: String) {
     AUTO_TUNNEL("Auto Solar + Tunnel")
 }
 
+enum class AppLanguage(val code: String, val label: String) {
+    SYSTEM("system", "Auto"),
+    SPANISH("es", "Español"),
+    ENGLISH("en", "English")
+}
+
+enum class VehicleSilhouette(
+    val titleEn: String,
+    val titleEs: String,
+    val shortEn: String,
+    val shortEs: String
+) {
+    SPORT_COUPE("Sport Coupe", "Cupé Sport", "COUPE", "CUPÉ"),
+    HATCHBACK("City Hatchback", "Hatchback Urbano", "HATCH", "HATCH"),
+    SEDAN("Executive Sedan", "Sedán Ejecutivo", "SEDAN", "SEDÁN"),
+    SUV("Aero SUV", "SUV Aero", "SUV", "SUV"),
+    PICKUP("Utility Pickup", "Pickup", "PICKUP", "PICKUP"),
+    ELECTRIC_GT("Electric GT", "GT Eléctrico", "EV GT", "EV GT"),
+    NONE_HORIZON("Minimal Horizon", "Horizonte Mínimo", "MINIMAL", "MÍNIMO");
+
+    fun label(isEs: Boolean): String = if (isEs) titleEs else titleEn
+    fun shortLabel(isEs: Boolean): String = if (isEs) shortEs else shortEn
+}
+
 enum class CockpitLayoutStyle(val title: String, val shortLabel: String) {
     STUDIO_ZEN("Studio Zen Hero", "ZEN HERO"),
     CLASSIC_DECK("Telemetry Deck", "TELEMETRY")
@@ -405,7 +429,14 @@ data class DashboardState(
     val lastParkBumpTimestampMs: Long = 0L,
     val isRaveCaveActive: Boolean = false,
     val isScreenCleanMode: Boolean = false,
-    val showIgnitionGreeting: Boolean = true
+    val showIgnitionGreeting: Boolean = true,
+
+    // 2.1.0 Personalization: Spanish-first default, Spark GT Icons visibility, Car Silhouette, Smart Auto-Zen & Assistant toggle
+    val appLanguage: AppLanguage = AppLanguage.SPANISH,
+    val hideSparkGtIcons: Boolean = false,
+    val vehicleSilhouette: VehicleSilhouette = VehicleSilhouette.SPORT_COUPE,
+    val smartAutoZenEnabled: Boolean = false,
+    val assistantEnabled: Boolean = true
 ) {
     val activeCards: List<CockpitCardType>
         get() = cockpitPages.getOrNull(currentPageIndex)

@@ -15,12 +15,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.model.DashboardState
 import com.example.model.InstalledApp
 import com.example.ui.theme.AeroBodyFont
 import com.example.ui.theme.AeroDisplayFont
 import com.example.ui.theme.AeroHeaderFont
 import com.example.ui.theme.contrastOn
+import com.example.util.aeroString
+import com.example.util.tr
 import kotlin.math.roundToInt
 
 @Composable
@@ -55,14 +58,14 @@ fun SettingsHeadUnitTab(
                 ) {
                     Column {
                         Text(
-                            text = "HEAD-UNIT UI SCALE (DPI FIX)",
+                            text = aeroString(R.string.settings_dpi_title),
                             fontFamily = AeroHeaderFont,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Black,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Compensate awkward Android 10 head-unit screen scaling",
+                            text = aeroString(R.string.settings_dpi_subtitle),
                             fontFamily = AeroBodyFont,
                             fontSize = 10.sp,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f)
@@ -98,7 +101,12 @@ fun SettingsHeadUnitTab(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    listOf(0.85f to "Compact", 1.0f to "Standard", 1.15f to "Large", 1.25f to "XL").forEach { (factor, label) ->
+                    listOf(
+                        0.85f to tr("Compact", "Compacto"),
+                        1.0f to tr("Standard", "Estándar"),
+                        1.15f to tr("Large", "Grande"),
+                        1.25f to "XL"
+                    ).forEach { (factor, label) ->
                         val active = kotlin.math.abs(state.uiScaleFactor - factor) < 0.03f
                         Surface(
                             shape = RoundedCornerShape(12.dp),
@@ -130,16 +138,16 @@ fun SettingsHeadUnitTab(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             SettingsToggleTile(
-                title = "GPS EMA Speed Smoothing",
-                subtitle = "Smooths speedometer jitter while keeping stops snappy",
+                title = aeroString(R.string.settings_gps_smooth_title),
+                subtitle = aeroString(R.string.settings_gps_smooth_subtitle),
                 checked = state.gpsSmoothingEnabled,
                 onToggle = onToggleGpsSmoothing,
                 accent = accent,
                 modifier = Modifier.weight(1f)
             )
             SettingsToggleTile(
-                title = "Immersive Fullscreen Bars",
-                subtitle = "Hide Android status & nav bars (swipe edge to peek)",
+                title = aeroString(R.string.settings_immersive_title),
+                subtitle = aeroString(R.string.settings_immersive_subtitle),
                 checked = state.immersiveModeEnabled,
                 onToggle = onToggleImmersiveMode,
                 accent = secondary,
@@ -172,7 +180,7 @@ fun SettingsHeadUnitTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "CAR HOME LAUNCHER",
+                            text = aeroString(R.string.settings_launcher_title),
                             fontFamily = AeroHeaderFont,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Black,
@@ -183,7 +191,11 @@ fun SettingsHeadUnitTab(
                             color = if (state.isDefaultHomeLauncher) Color(0x2800E676) else Color(0x28FFB300)
                         ) {
                             Text(
-                                text = if (state.isDefaultHomeLauncher) "ACTIVE" else "NOT SET",
+                                text = if (state.isDefaultHomeLauncher) {
+                                    aeroString(R.string.settings_launcher_active)
+                                } else {
+                                    aeroString(R.string.settings_launcher_unset)
+                                },
                                 fontFamily = AeroHeaderFont,
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Black,
@@ -193,7 +205,7 @@ fun SettingsHeadUnitTab(
                         }
                     }
                     Text(
-                        text = "Pressing the steering wheel or head-unit HOME key opens AeroDash directly.",
+                        text = aeroString(R.string.settings_launcher_subtitle),
                         fontFamily = AeroBodyFont,
                         fontSize = 10.sp,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f)
@@ -210,7 +222,11 @@ fun SettingsHeadUnitTab(
                         Icon(Icons.Default.Home, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (state.isDefaultHomeLauncher) "HOME LAUNCHER ACTIVE" else "SET DEFAULT LAUNCHER",
+                            text = if (state.isDefaultHomeLauncher) {
+                                aeroString(R.string.settings_launcher_btn_active)
+                            } else {
+                                aeroString(R.string.settings_launcher_btn_set)
+                            },
                             fontFamily = AeroHeaderFont,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Black
@@ -238,14 +254,14 @@ fun SettingsHeadUnitTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "HEAD-UNIT RAM HEALTH",
+                            text = aeroString(R.string.settings_ram_title),
                             fontFamily = AeroHeaderFont,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Black,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "${ram.usedPercent}% USED",
+                            text = "${ram.usedPercent}% ${tr("USED", "EN USO")}",
                             fontFamily = AeroDisplayFont,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Black,
@@ -261,7 +277,7 @@ fun SettingsHeadUnitTab(
                             .height(8.dp)
                     )
                     Text(
-                        text = "${ram.usedRamMb} MB / ${ram.totalRamMb} MB · AeroDash Heap: ${ram.appProcessMb} MB · Free: ${ram.availableRamMb} MB",
+                        text = "${ram.usedRamMb} MB / ${ram.totalRamMb} MB · AeroDash: ${ram.appProcessMb} MB · ${tr("Free", "Libre")}: ${ram.availableRamMb} MB",
                         fontFamily = AeroBodyFont,
                         fontSize = 10.sp,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
@@ -280,7 +296,7 @@ fun SettingsHeadUnitTab(
                     ) {
                         Icon(Icons.Default.CleaningServices, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("TRIM IMAGE CACHE", fontFamily = AeroHeaderFont, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                        Text(aeroString(R.string.settings_ram_trim), fontFamily = AeroHeaderFont, fontSize = 10.sp, fontWeight = FontWeight.Black)
                     }
                 }
             }
@@ -302,7 +318,7 @@ fun SettingsAppsDockTab(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Section 1: Quick Dock Order (Move Left / Right)
         Text(
-            text = "QUICK DOCK ORDER (${state.pinnedDockApps.size} PINNED)",
+            text = aeroString(R.string.settings_dock_order, state.pinnedDockApps.size),
             fontFamily = AeroHeaderFont,
             fontSize = 11.sp,
             fontWeight = FontWeight.Black,
@@ -311,7 +327,10 @@ fun SettingsAppsDockTab(
 
         if (state.pinnedDockApps.isEmpty()) {
             Text(
-                text = "No apps pinned yet. Pin apps below or from the APPS drawer.",
+                text = tr(
+                    "No apps pinned yet. Pin apps below or from the APPS drawer.",
+                    "Aún no hay apps fijadas. Fíjalas abajo o desde el cajón de apps."
+                ),
                 fontFamily = AeroBodyFont,
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
@@ -379,7 +398,7 @@ fun SettingsAppsDockTab(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "APP VISIBILITY (${state.hiddenPackages.size} HIDDEN)",
+                text = aeroString(R.string.settings_app_visibility, state.hiddenPackages.size),
                 fontFamily = AeroHeaderFont,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Black,
@@ -387,7 +406,11 @@ fun SettingsAppsDockTab(
             )
             TextButton(onClick = onToggleShowHidden) {
                 Text(
-                    text = if (state.showHiddenInSettings) "SHOWING ALL" else "HIDDEN ONLY (${state.hiddenPackages.size})",
+                    text = if (state.showHiddenInSettings) {
+                        tr("SHOWING ALL", "MOSTRANDO TODAS")
+                    } else {
+                        tr("HIDDEN ONLY (${state.hiddenPackages.size})", "SOLO OCULTAS (${state.hiddenPackages.size})")
+                    },
                     fontFamily = AeroHeaderFont,
                     fontSize = 10.sp,
                     color = secondary
@@ -460,7 +483,7 @@ fun SettingsAppsDockTab(
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = if (app.isHidden) "UNHIDE" else "HIDE",
+                                    text = if (app.isHidden) aeroString(R.string.settings_unhide) else aeroString(R.string.settings_hide),
                                     fontFamily = AeroHeaderFont,
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Black

@@ -33,6 +33,7 @@ import com.example.model.InstalledApp
 import com.example.ui.theme.AeroBodyFont
 import com.example.ui.theme.AeroDisplayFont
 import com.example.ui.theme.AeroHeaderFont
+import com.example.util.aeroString
 import com.example.util.glassmorphicSurface
 
 @Composable
@@ -90,7 +91,7 @@ fun SystemControlPanel(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "QUICK DOCK",
+                        text = aeroString(R.string.label_quick_dock),
                         fontFamily = AeroHeaderFont,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Black,
@@ -105,7 +106,7 @@ fun SystemControlPanel(
                     onClick = onOpenAppDrawer
                 ) {
                     Text(
-                        text = "CUSTOMIZE",
+                        text = aeroString(R.string.label_customize),
                         fontFamily = AeroHeaderFont,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
@@ -115,7 +116,7 @@ fun SystemControlPanel(
                 }
             }
 
-            if (!isCompact) {
+            if (!isCompact && !state.hideSparkGtIcons) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Surface(
                     shape = RoundedCornerShape(18.dp),
@@ -199,7 +200,7 @@ fun SystemControlPanel(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Pin Apps to Quick Dock", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Text(aeroString(R.string.label_pin_apps), fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     }
                 } else {
                     val rows = pinnedApps.chunked(columns)
@@ -327,7 +328,7 @@ fun VolumeControlBar(
             IconButton(
                 onClick = onToggleMute,
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(44.dp)
                     .testTag("mute_button")
             ) {
                 Icon(
@@ -346,10 +347,10 @@ fun VolumeControlBar(
                     contentColor = MaterialTheme.colorScheme.onSurface
                 ),
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(40.dp)
                     .testTag("volume_down_button")
             ) {
-                Icon(Icons.Default.Remove, contentDescription = "Volume Down", modifier = Modifier.size(16.dp))
+                Icon(Icons.Default.Remove, contentDescription = "Volume Down", modifier = Modifier.size(18.dp))
             }
 
             Slider(
@@ -374,10 +375,10 @@ fun VolumeControlBar(
                     contentColor = MaterialTheme.colorScheme.onSurface
                 ),
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(40.dp)
                     .testTag("volume_up_button")
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Volume Up", modifier = Modifier.size(16.dp))
+                Icon(Icons.Default.Add, contentDescription = "Volume Up", modifier = Modifier.size(18.dp))
             }
 
             Text(

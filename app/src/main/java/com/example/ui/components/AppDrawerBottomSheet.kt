@@ -38,6 +38,7 @@ import com.example.ui.theme.AeroBodyFont
 import com.example.ui.theme.AeroHeaderFont
 import com.example.ui.theme.contrastOn
 import com.example.util.glassmorphicSurface
+import com.example.util.tr
 
 @Composable
 fun AppDrawerModal(
@@ -116,7 +117,7 @@ fun AppDrawerModal(
                             )
                         }
                         Text(
-                            text = "CAR APPS",
+                            text = tr("CAR APPS", "APLICACIONES"),
                             fontFamily = AeroHeaderFont,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Black,
@@ -128,11 +129,11 @@ fun AppDrawerModal(
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = onSearchQueryChange,
-                        placeholder = { Text("Search apps...", fontSize = 12.sp) },
+                        placeholder = { Text(tr("Search apps...", "Buscar apps..."), fontSize = 12.sp) },
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Default.Search,
-                                contentDescription = "Search",
+                                contentDescription = tr("Search", "Buscar"),
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -140,7 +141,7 @@ fun AppDrawerModal(
                         trailingIcon = {
                             if (searchQuery.isNotEmpty()) {
                                 IconButton(onClick = { onSearchQueryChange("") }) {
-                                    Icon(imageVector = Icons.Default.Clear, contentDescription = "Clear", modifier = Modifier.size(16.dp))
+                                    Icon(imageVector = Icons.Default.Clear, contentDescription = tr("Clear", "Limpiar"), modifier = Modifier.size(16.dp))
                                 }
                             }
                         },
@@ -154,7 +155,7 @@ fun AppDrawerModal(
                         ),
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 46.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("app_search_input")
                     )
 
@@ -162,7 +163,7 @@ fun AppDrawerModal(
                         onClick = { isAddingCustomPackage = !isAddingCustomPackage },
                         shape = RoundedCornerShape(14.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        modifier = Modifier.height(44.dp)
+                        modifier = Modifier.height(48.dp)
                     ) {
                         Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
@@ -172,12 +173,12 @@ fun AppDrawerModal(
                     FilledTonalIconButton(
                         onClick = onDismiss,
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
                             .testTag("app_drawer_close_button")
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
+                            contentDescription = tr("Close", "Cerrar"),
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -199,7 +200,7 @@ fun AppDrawerModal(
                             OutlinedTextField(
                                 value = customPackageInput,
                                 onValueChange = onCustomPackageInputChange,
-                                placeholder = { Text("Enter package ID (e.g. com.spotify.music)", fontSize = 12.sp) },
+                                placeholder = { Text(tr("Enter package ID (e.g. com.spotify.music)", "ID del paquete (ej. com.spotify.music)"), fontSize = 12.sp) },
                                 singleLine = true,
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.weight(1f)
@@ -216,7 +217,7 @@ fun AppDrawerModal(
                                 modifier = Modifier.height(48.dp)
                             ) {
                                 Text(
-                                    "PIN TO DOCK",
+                                    tr("PIN TO DOCK", "FIJAR AL DOCK"),
                                     fontFamily = AeroHeaderFont,
                                     color = contrastOn(MaterialTheme.colorScheme.primary),
                                     fontWeight = FontWeight.Bold,
@@ -237,6 +238,15 @@ fun AppDrawerModal(
                 ) {
                     categories.forEach { cat ->
                         val isSelected = selectedCategory == cat
+                        val catLabel = when (cat) {
+                            "All" -> tr("All", "Todas")
+                            "Navigation" -> tr("Navigation", "Navegación")
+                            "Media" -> tr("Media", "Multimedia")
+                            "System & Tools" -> tr("System & Tools", "Sistema")
+                            "General Apps" -> tr("General Apps", "Generales")
+                            "Custom Apps" -> tr("Custom Apps", "Personalizadas")
+                            else -> cat
+                        }
                         Surface(
                             shape = RoundedCornerShape(50),
                             color = if (isSelected) MaterialTheme.colorScheme.primary else Color(0x1EFFFFFF),
@@ -249,12 +259,12 @@ fun AppDrawerModal(
                                 .testTag("app_category_${cat.lowercase().replace(" ", "_")}")
                         ) {
                             Text(
-                                text = cat,
+                                text = catLabel,
                                 fontFamily = AeroBodyFont,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = if (isSelected) contrastOn(MaterialTheme.colorScheme.primary) else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                             )
                         }
                     }
@@ -277,7 +287,7 @@ fun AppDrawerModal(
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "No matching apps found",
+                                text = tr("No matching apps found", "No se encontraron aplicaciones"),
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
@@ -334,11 +344,11 @@ private fun CarAppExpressiveTile(
                 onClick = onTogglePin,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .size(34.dp)
+                    .size(48.dp)
             ) {
                 Icon(
                     imageVector = if (app.isPinnedToDock) Icons.Default.Star else Icons.Default.StarBorder,
-                    contentDescription = "Pin to Home Dock",
+                    contentDescription = tr("Pin to Home Dock", "Fijar en el dock"),
                     tint = if (app.isPinnedToDock) Color(0xFFFFB300) else Color.Gray.copy(alpha = 0.6f),
                     modifier = Modifier.size(18.dp)
                 )

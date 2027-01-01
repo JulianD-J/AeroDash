@@ -33,7 +33,10 @@ import com.example.ui.theme.AeroDisplayFont
 import com.example.ui.theme.AeroHeaderFont
 import com.example.ui.theme.TunnelAlertColor
 import com.example.ui.theme.contrastOn
+import com.example.util.LocalAeroLocale
+import com.example.util.aeroString
 import com.example.util.glassmorphicSurface
+import com.example.util.tr
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.*
@@ -55,15 +58,16 @@ fun HeaderBar(
     onSwitchToZenHero: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val activeLocale = LocalAeroLocale.current
     var currentTimeString by remember { mutableStateOf("") }
     var currentDateString by remember { mutableStateOf("") }
 
-    LaunchedEffect(Unit) {
-        val timeFormat = SimpleDateFormat("h:mm a", Locale.getDefault())
-        val dateFormat = SimpleDateFormat("EEE, MMM d", Locale.getDefault())
+    LaunchedEffect(activeLocale) {
+        val timeFormat = SimpleDateFormat("h:mm a", activeLocale)
+        val dateFormat = SimpleDateFormat("EEE, MMM d", activeLocale)
         while (true) {
             val now = Date()
-            currentTimeString = timeFormat.format(now).uppercase()
+            currentTimeString = timeFormat.format(now).uppercase(activeLocale)
             currentDateString = dateFormat.format(now)
             delay(1000)
         }
@@ -103,7 +107,7 @@ fun HeaderBar(
                     letterSpacing = 0.6.sp
                 )
                 Text(
-                    text = currentDateString.ifEmpty { "Today" },
+                    text = currentDateString.ifEmpty { tr("Today", "Hoy") },
                     fontFamily = AeroBodyFont,
                     fontSize = if (isCompact) 10.sp else 11.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -111,49 +115,60 @@ fun HeaderBar(
                 )
             }
 
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = if (isDriverLocked) Color(0x22FFB300) else accent.copy(alpha = 0.14f),
-                border = BorderStroke(
-                    1.dp,
-                    if (isDriverLocked) Color(0x88FFB300) else accent.copy(alpha = 0.45f)
-                ),
-                onClick = { if (!isDriverLocked) onOpenPersonalizeStudio() },
-                modifier = Modifier.testTag("spark_gt_studio_chip")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+            if (!state.hideSparkGtIcons || isDriverLocked) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (isDriverLocked) Color(0x22FFB300) else accent.copy(alpha = 0.14f),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isDriverLocked) Color(0x88FFB300) else accent.copy(alpha = 0.45f)
+                    ),
+                    onClick = { if (!isDriverLocked) onOpenPersonalizeStudio() },
+                    modifier = Modifier.testTag("spark_gt_studio_chip")
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.spark_gt),
-                        contentDescription = "Spark GT Studio",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .height(if (isCompact) 24.dp else 28.dp)
-                            .width(if (isCompact) 44.dp else 54.dp)
-                    )
-                    if (!isNarrow && !isCompact) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            if (isDriverLocked) {
-                                Icon(
-                                    imageVector = Icons.Default.Lock,
-                                    contentDescription = "Driver Side Locked",
-                                    tint = Color(0xFFFFB300),
-                                    modifier = Modifier.size(12.dp)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (!state.hideSparkGtIcons) {
+                            Image(
+                                painter = painterResource(id = R.drawable.spark_gt),
+                                contentDescription = "Spark GT Studio",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .height(if (isCompact) 24.dp else 28.dp)
+                                    .width(if (isCompact) 44.dp else 54.dp)
+                            )
+                        } else if (isDriverLocked) {
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = aeroString(R.string.label_driver_lock),
+                                tint = Color(0xFFFFB300),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        if (!isNarrow && !isCompact) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                if (isDriverLocked && !state.hideSparkGtIcons) {
+                                    Icon(
+                                        imageVector = Icons.Default.Lock,
+                                        contentDescription = aeroString(R.string.label_driver_lock),
+                                        tint = Color(0xFFFFB300),
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                }
+                                Text(
+                                    text = if (isDriverLocked) aeroString(R.string.label_driver_lock) else "SPARK GT",
+                                    fontFamily = AeroHeaderFont,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isDriverLocked) Color(0xFFFFB300) else MaterialTheme.colorScheme.onSurface
                                 )
                             }
-                            Text(
-                                text = if (isDriverLocked) "DRIVER LOCK" else "SPARK GT",
-                                fontFamily = AeroHeaderFont,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isDriverLocked) Color(0xFFFFB300) else MaterialTheme.colorScheme.onSurface
-                            )
                         }
                     }
                 }
@@ -226,12 +241,12 @@ fun HeaderBar(
                     ) {
                         Icon(
                             imageVector = Icons.Default.LockOpen,
-                            contentDescription = "Passenger Unlock",
+                            contentDescription = tr("Passenger Unlock", "Desbloquear copiloto"),
                             tint = Color(0xFFFFB300),
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = "PASSENGER",
+                            text = aeroString(R.string.label_passenger),
                             fontFamily = AeroHeaderFont,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Black,
@@ -241,41 +256,43 @@ fun HeaderBar(
                 }
             }
 
-            // Hey Cole Offline Voice Mic Trigger Pill (Always accessible!)
-            val voiceListening = voiceState.state == VoiceAssistantState.LISTENING_WAKE_WORD
-            val voiceColor = when {
-                voiceListening -> Color(0xFF00E676)
-                voiceState.hasMicPermission && voiceState.isEnabled -> accent
-                else -> Color(0xFFFFB300)
-            }
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = voiceColor.copy(alpha = 0.16f),
-                border = BorderStroke(1.dp, voiceColor.copy(alpha = 0.55f)),
-                onClick = onTriggerVoice,
-                modifier = Modifier
-                    .height(if (isCompact) 38.dp else 44.dp)
-                    .testTag("hey_cole_voice_pill")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = if (isCompact) 8.dp else 11.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+            // Hey Cole Offline Voice Mic Trigger Pill (Hidden when assistant is disabled)
+            if (state.assistantEnabled) {
+                val voiceListening = voiceState.state == VoiceAssistantState.LISTENING_WAKE_WORD
+                val voiceColor = when {
+                    voiceListening -> Color(0xFF00E676)
+                    voiceState.hasMicPermission && voiceState.isEnabled -> accent
+                    else -> Color(0xFFFFB300)
+                }
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = voiceColor.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, voiceColor.copy(alpha = 0.55f)),
+                    onClick = onTriggerVoice,
+                    modifier = Modifier
+                        .height(if (isCompact) 38.dp else 44.dp)
+                        .testTag("hey_cole_voice_pill")
                 ) {
-                    Icon(
-                        imageVector = if (voiceState.hasMicPermission) Icons.Default.Mic else Icons.Default.MicOff,
-                        contentDescription = "Hey Cole Voice Assistant",
-                        tint = voiceColor,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    if (!isNarrow && !isCompact) {
-                        Text(
-                            text = "COLE",
-                            fontFamily = AeroHeaderFont,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Black,
-                            color = voiceColor
+                    Row(
+                        modifier = Modifier.padding(horizontal = if (isCompact) 8.dp else 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (voiceState.hasMicPermission) Icons.Default.Mic else Icons.Default.MicOff,
+                            contentDescription = tr("Voice Assistant", "Asistente de voz"),
+                            tint = voiceColor,
+                            modifier = Modifier.size(16.dp)
                         )
+                        if (!isNarrow && !isCompact) {
+                            Text(
+                                text = "COLE",
+                                fontFamily = AeroHeaderFont,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Black,
+                                color = voiceColor
+                            )
+                        }
                     }
                 }
             }
@@ -328,7 +345,7 @@ fun HeaderBar(
             ) {
                 Icon(
                     imageVector = if (isDriverLocked) Icons.Default.Lock else Icons.Default.ViewCarousel,
-                    contentDescription = "Choose Active Cards",
+                    contentDescription = tr("Choose Active Cards", "Elegir tarjetas activas"),
                     modifier = Modifier.size(16.dp)
                 )
                 if (!isNarrow) {
@@ -337,7 +354,7 @@ fun HeaderBar(
                         text = if (state.cockpitPages.size > 1) {
                             "P${state.currentPageIndex + 1} · ${state.activeCards.size}/3"
                         } else {
-                            "CARDS ${state.activeCards.size}/3"
+                            tr("CARDS ", "TARJ. ") + "${state.activeCards.size}/3"
                         },
                         fontFamily = AeroHeaderFont,
                         fontSize = 10.sp,
@@ -372,7 +389,7 @@ fun HeaderBar(
                             isDark -> Icons.Default.DarkMode
                             else -> Icons.Default.LightMode
                         },
-                        contentDescription = "Cycle Theme Mode",
+                        contentDescription = tr("Cycle Theme Mode", "Cambiar modo de tema"),
                         tint = modeColor,
                         modifier = Modifier.size(16.dp)
                     )
@@ -396,12 +413,12 @@ fun HeaderBar(
                     contentColor = if (state.isNightDimmerActive) secondary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f)
                 ),
                 modifier = Modifier
-                    .size(if (isCompact) 38.dp else 44.dp)
+                    .size(48.dp)
                     .testTag("night_dimmer_button")
             ) {
                 Icon(
                     imageVector = Icons.Default.BrightnessLow,
-                    contentDescription = "Anti-Glare Comfort Tint",
+                    contentDescription = tr("Anti-Glare Comfort Tint", "Filtro antirreflejo"),
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -414,12 +431,12 @@ fun HeaderBar(
                     contentColor = if (isDriverLocked) accent.copy(alpha = 0.45f) else accent
                 ),
                 modifier = Modifier
-                    .size(if (isCompact) 38.dp else 44.dp)
+                    .size(48.dp)
                     .testTag("personalize_studio_button")
             ) {
                 Icon(
                     imageVector = if (isDriverLocked) Icons.Default.Lock else Icons.Default.Tune,
-                    contentDescription = "Cockpit Settings & Studio",
+                    contentDescription = tr("Cockpit Settings & Studio", "Ajustes de cabina"),
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -439,12 +456,12 @@ fun HeaderBar(
             ) {
                 Icon(
                     imageVector = Icons.Default.Apps,
-                    contentDescription = "Car Apps",
+                    contentDescription = aeroString(R.string.label_all_apps),
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(5.dp))
                 Text(
-                    text = "APPS",
+                    text = aeroString(R.string.label_apps),
                     fontFamily = AeroHeaderFont,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Black,

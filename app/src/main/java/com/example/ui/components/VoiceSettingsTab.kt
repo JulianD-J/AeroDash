@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.model.DashboardState
 import com.example.model.VoiceAssistantState
 import com.example.model.VoiceAssistantUiState
@@ -25,6 +26,8 @@ import com.example.ui.theme.AeroBodyFont
 import com.example.ui.theme.AeroDisplayFont
 import com.example.ui.theme.AeroHeaderFont
 import com.example.ui.theme.contrastOn
+import com.example.util.aeroString
+import com.example.util.tr
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -33,6 +36,8 @@ import java.util.Locale
 fun VoiceSettingsTab(
     state: DashboardState,
     voiceState: VoiceAssistantUiState,
+    assistantEnabled: Boolean = state.assistantEnabled,
+    onToggleAssistantEnabled: () -> Unit = {},
     onRequestMicPermission: () -> Unit,
     onToggleVoiceWake: () -> Unit,
     onSensitivityChange: (Float) -> Unit,
@@ -51,6 +56,57 @@ fun VoiceSettingsTab(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // 0. Master Voice Assistant Toggle
+        SettingsToggleTile(
+            title = aeroString(R.string.toggle_assistant_title),
+            subtitle = aeroString(R.string.toggle_assistant_subtitle),
+            checked = assistantEnabled,
+            onToggle = onToggleAssistantEnabled,
+            accent = if (assistantEnabled) accent else Color(0xFFFF5252),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("assistant_master_toggle")
+        )
+
+        if (!assistantEnabled) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = Color(0x1AFF5252),
+                border = BorderStroke(1.dp, Color(0x66FF5252)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("assistant_disabled_banner")
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MicOff,
+                        contentDescription = null,
+                        tint = Color(0xFFFF5252),
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = aeroString(R.string.assistant_disabled_label),
+                            fontFamily = AeroHeaderFont,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Black,
+                            color = Color(0xFFFF5252)
+                        )
+                        Text(
+                            text = aeroString(R.string.assistant_disabled_hint),
+                            fontFamily = AeroBodyFont,
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.80f)
+                        )
+                    }
+                }
+            }
+            return@Column
+        }
         // 1. Live Detection Status Card + Audio Input Source + RMS Level
         Surface(
             shape = RoundedCornerShape(20.dp),
@@ -122,7 +178,7 @@ fun VoiceSettingsTab(
                                 .heightIn(min = 42.dp)
                                 .testTag("voice_grant_mic_button")
                         ) {
-                            Text("GRANT MIC", fontFamily = AeroHeaderFont, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                            Text(aeroString(R.string.voice_grant_mic), fontFamily = AeroHeaderFont, fontSize = 10.sp, fontWeight = FontWeight.Black)
                         }
                     }
                 }
@@ -191,7 +247,7 @@ fun VoiceSettingsTab(
                         ) {
                             Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("RETRY ENGINE", fontFamily = AeroHeaderFont, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                            Text(aeroString(R.string.voice_retry_engine), fontFamily = AeroHeaderFont, fontSize = 9.sp, fontWeight = FontWeight.Black)
                         }
                     }
                 }
@@ -204,8 +260,8 @@ fun VoiceSettingsTab(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             SettingsToggleTile(
-                title = "Always-On Wake Word",
-                subtitle = "Hey Carro, Hey Cole, Ok Spark (16kHz)",
+                title = aeroString(R.string.voice_wake_title),
+                subtitle = aeroString(R.string.voice_wake_subtitle),
                 checked = voiceState.isEnabled,
                 onToggle = onToggleVoiceWake,
                 accent = accent,
@@ -214,8 +270,8 @@ fun VoiceSettingsTab(
                     .testTag("voice_wake_toggle")
             )
             SettingsToggleTile(
-                title = "Offline TTS Replies",
-                subtitle = "Engine: ${voiceState.defaultTtsEngine}",
+                title = aeroString(R.string.voice_tts_title),
+                subtitle = "${tr("Engine", "Motor")}: ${voiceState.defaultTtsEngine}",
                 checked = voiceState.ttsConfirmationEnabled,
                 onToggle = onToggleTtsConfirmation,
                 accent = secondary,
@@ -243,14 +299,14 @@ fun VoiceSettingsTab(
                 ) {
                     Column {
                         Text(
-                            text = "WAKE WORD SENSITIVITY THRESHOLD",
+                            text = aeroString(R.string.voice_sensitivity_title),
                             fontFamily = AeroHeaderFont,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Black,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Lower triggers easier in road noise; higher prevents false wakes",
+                            text = aeroString(R.string.voice_sensitivity_subtitle),
                             fontFamily = AeroBodyFont,
                             fontSize = 10.sp,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f)
@@ -279,9 +335,9 @@ fun VoiceSettingsTab(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     listOf(
-                        0.18f to "0.18 Sensitive",
-                        0.22f to "0.22 Balanced",
-                        0.30f to "0.30 Noisy Cabin"
+                        0.18f to tr("0.18 Sensitive", "0.18 Sensible"),
+                        0.22f to tr("0.22 Balanced", "0.22 Balanceado"),
+                        0.30f to tr("0.30 Noisy Cabin", "0.30 Cabina ruidosa")
                     ).forEach { (presetVal, label) ->
                         val active = kotlin.math.abs(voiceState.sensitivityThreshold - presetVal) < 0.015f
                         Surface(
@@ -358,7 +414,7 @@ fun VoiceSettingsTab(
             ) {
                 Icon(Icons.Default.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("TEST VOICE & STT", fontFamily = AeroHeaderFont, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                Text(aeroString(R.string.voice_test_stt), fontFamily = AeroHeaderFont, fontSize = 11.sp, fontWeight = FontWeight.Black)
             }
 
             FilledTonalButton(
@@ -375,7 +431,7 @@ fun VoiceSettingsTab(
             ) {
                 Icon(Icons.Default.RecordVoiceOver, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("TEST VOICE & TTS", fontFamily = AeroHeaderFont, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                Text(aeroString(R.string.voice_test_tts), fontFamily = AeroHeaderFont, fontSize = 11.sp, fontWeight = FontWeight.Black)
             }
         }
     }

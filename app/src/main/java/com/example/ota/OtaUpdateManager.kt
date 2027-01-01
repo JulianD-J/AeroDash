@@ -66,7 +66,7 @@ object OtaUpdateManager {
         store = OtaStore(ctx)
 
         val selfInfo = readInstalledPackageInfo(ctx, ctx.packageName)
-        val selfVersionName = selfInfo?.versionName ?: "1.1.0"
+        val selfVersionName = selfInfo?.versionName ?: "2.1.0"
         val selfVersionCode = selfInfo?.let { PackageInfoCompat.getLongVersionCode(it) } ?: 0L
 
         val persistedQueue = sanitizePersistedQueue(store.loadRemainingQueue())

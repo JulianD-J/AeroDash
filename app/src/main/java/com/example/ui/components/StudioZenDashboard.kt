@@ -59,7 +59,11 @@ import com.example.ui.theme.AeroDisplayFont
 import com.example.ui.theme.AeroHeaderFont
 import com.example.ui.theme.TunnelAlertColor
 import com.example.ui.theme.contrastOn
+import com.example.util.LocalAeroIsSpanish
+import com.example.util.LocalAeroLocale
 import com.example.util.NavPresetKind
+import com.example.util.aeroString
+import com.example.util.tr
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -103,9 +107,12 @@ fun StudioZenDashboard(
     onLaunchApp: (String) -> Unit,
     onOpenDynamicsPage: () -> Unit,
     onDismissParkWatch: () -> Unit,
+    onToggleSmartAutoZen: () -> Unit = {},
+    onCycleSilhouette: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isDark = state.isDarkThemeActive
+    val isEs = LocalAeroIsSpanish.current
     val accent by animateColorAsState(
         targetValue = when (state.driveMoodMode) {
             DriveMoodMode.ECO -> Color(0xFF00E676)
@@ -119,13 +126,14 @@ fun StudioZenDashboard(
     val secondary = state.dynamicGlassColors.secondaryAccent
     val isDriverLocked = state.isDriverSideLocked
 
+    val activeLocale = LocalAeroLocale.current
     var hourStr by remember { mutableStateOf("10") }
     var minStr by remember { mutableStateOf("31") }
     var dateStr by remember { mutableStateOf("hoy") }
-    LaunchedEffect(Unit) {
-        val hhFmt = SimpleDateFormat("HH", Locale.getDefault())
-        val mmFmt = SimpleDateFormat("mm", Locale.getDefault())
-        val dtFmt = SimpleDateFormat("EEE · MMM d", Locale.getDefault())
+    LaunchedEffect(activeLocale) {
+        val hhFmt = SimpleDateFormat("HH", activeLocale)
+        val mmFmt = SimpleDateFormat("mm", activeLocale)
+        val dtFmt = SimpleDateFormat("EEE · MMM d", activeLocale)
         while (true) {
             val now = Date()
             hourStr = hhFmt.format(now)
@@ -165,6 +173,15 @@ fun StudioZenDashboard(
             repeatMode = RepeatMode.Reverse
         ),
         label = "zen_cole_pulse"
+    )
+    val vinylHaloPulse by inf.animateFloat(
+        initialValue = 0.90f,
+        targetValue = 1.18f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(950),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "zen_vinyl_halo"
     )
 
     val carPitchRot by animateFloatAsState(
@@ -212,7 +229,7 @@ fun StudioZenDashboard(
                 ) {
                     RailIconButton(
                         icon = Icons.Default.Apps,
-                        contentDescription = "All Apps",
+                        contentDescription = tr("All Apps", "Todas las apps"),
                         tint = accent,
                         container = accent.copy(alpha = 0.16f),
                         onClick = onOpenAppDrawer,
@@ -220,7 +237,7 @@ fun StudioZenDashboard(
                     )
                     RailIconButton(
                         icon = Icons.Default.Navigation,
-                        contentDescription = "Open Magic Earth",
+                        contentDescription = tr("Open Magic Earth", "Abrir Magic Earth"),
                         tint = Color(0xFF10B981),
                         container = Color(0xFF10B981).copy(alpha = 0.16f),
                         onClick = { onLaunchMagicEarth(NavPresetKind.OPEN_MAPS) },
@@ -228,7 +245,7 @@ fun StudioZenDashboard(
                     )
                     RailIconButton(
                         icon = Icons.Default.MusicNote,
-                        contentDescription = "Open DashBeat",
+                        contentDescription = tr("Open DashBeat", "Abrir DashBeat"),
                         tint = secondary,
                         container = secondary.copy(alpha = 0.16f),
                         onClick = onOpenDashBeat,
@@ -236,7 +253,7 @@ fun StudioZenDashboard(
                     )
                     RailIconButton(
                         icon = Icons.Default.AutoAwesome,
-                        contentDescription = "Parked Rave Cave",
+                        contentDescription = tr("Parked Rave Cave", "Modo fiesta estacionado"),
                         tint = if (state.isRaveCaveAllowed) Color(0xFFE040FB) else textMuted.copy(alpha = 0.45f),
                         container = if (state.isRaveCaveActive) Color(0x44E040FB) else Color.Transparent,
                         onClick = onToggleRaveCave,
@@ -244,7 +261,7 @@ fun StudioZenDashboard(
                     )
                     RailIconButton(
                         icon = if (isDriverLocked) Icons.Default.Lock else Icons.Default.Tune,
-                        contentDescription = "Settings Studio",
+                        contentDescription = tr("Settings Studio", "Estudio de ajustes"),
                         tint = if (isDriverLocked) Color(0xFFFFB300) else textPrimary,
                         container = if (isDriverLocked) Color(0x22FFB300) else Color.Transparent,
                         onClick = { if (!isDriverLocked) onOpenPersonalizeStudio() },
@@ -252,33 +269,37 @@ fun StudioZenDashboard(
                     )
                 }
 
-                // Bottom Pulsing Cole Orb
-                val orbColor = when (voiceState.state) {
-                    VoiceAssistantState.LISTENING_WAKE_WORD -> Color(0xFF00E676)
-                    VoiceAssistantState.LISTENING_COMMAND,
-                    VoiceAssistantState.SPEAKING_TTS_RESPONSE -> accent
-                    else -> Color(0xFF38BDF8)
-                }
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .graphicsLayer {
-                            scaleX = colePulse
-                            scaleY = colePulse
-                        }
-                        .clip(CircleShape)
-                        .background(Brush.radialGradient(listOf(orbColor.copy(alpha = 0.38f), orbColor.copy(alpha = 0.12f))))
-                        .border(2.dp, orbColor, CircleShape)
-                        .clickable { onTriggerVoice() }
-                        .testTag("zen_cole_orb"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (voiceState.hasMicPermission) Icons.Default.Mic else Icons.Default.MicOff,
-                        contentDescription = "Hey Cole Voice Assistant",
-                        tint = orbColor,
-                        modifier = Modifier.size(22.dp)
-                    )
+                // Bottom Pulsing Cole Orb (hidden when assistant is disabled)
+                if (state.assistantEnabled) {
+                    val orbColor = when (voiceState.state) {
+                        VoiceAssistantState.LISTENING_WAKE_WORD -> Color(0xFF00E676)
+                        VoiceAssistantState.LISTENING_COMMAND,
+                        VoiceAssistantState.SPEAKING_TTS_RESPONSE -> accent
+                        else -> Color(0xFF38BDF8)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .graphicsLayer {
+                                scaleX = colePulse
+                                scaleY = colePulse
+                            }
+                            .clip(CircleShape)
+                            .background(Brush.radialGradient(listOf(orbColor.copy(alpha = 0.38f), orbColor.copy(alpha = 0.12f))))
+                            .border(2.dp, orbColor, CircleShape)
+                            .clickable { onTriggerVoice() }
+                            .testTag("zen_cole_orb"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (voiceState.hasMicPermission) Icons.Default.Mic else Icons.Default.MicOff,
+                            contentDescription = tr("Cole Voice Assistant", "Asistente de voz Cole"),
+                            tint = orbColor,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                } else {
+                    Spacer(modifier = Modifier.height(4.dp))
                 }
             }
         }
@@ -318,11 +339,51 @@ fun StudioZenDashboard(
                         ) {
                             Icon(Icons.Default.Dashboard, contentDescription = null, tint = accent, modifier = Modifier.size(14.dp))
                             Text(
-                                text = "TELEMETRY DECK",
+                                text = aeroString(R.string.label_telemetry_deck),
                                 fontFamily = AeroHeaderFont,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Black,
                                 color = textPrimary
+                            )
+                        }
+                    }
+
+                    // Smart Auto-Zen Mode Pill (>1 min stopped or no GPS -> Zen, else Deck)
+                    val smartZenColor = if (state.smartAutoZenEnabled) Color(0xFF00E676) else textMuted
+                    val hasGpsNow = state.gpsStats.isLocked && !state.gpsStats.isSignalLost
+                    val smartZenLabel = when {
+                        !state.smartAutoZenEnabled -> tr("AUTO ZEN", "ZEN AUTO")
+                        !hasGpsNow -> tr("AUTO · NO GPS", "AUTO · SIN GPS")
+                        state.currentSpeedKmh == 0 -> tr("AUTO · PARKED", "AUTO · DETENIDO")
+                        else -> tr("AUTO · DRIVE", "AUTO · EN RUTA")
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = if (state.smartAutoZenEnabled) smartZenColor.copy(alpha = 0.20f) else tileSurface,
+                        border = BorderStroke(
+                            1.dp,
+                            if (state.smartAutoZenEnabled) smartZenColor.copy(alpha = 0.72f) else tileBorder
+                        ),
+                        onClick = onToggleSmartAutoZen,
+                        modifier = Modifier.testTag("smart_auto_zen_pill")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (state.smartAutoZenEnabled) Icons.Default.AutoMode else Icons.Default.PauseCircleOutline,
+                                contentDescription = tr("Smart Auto-Zen Mode", "Modo inteligente Auto-Zen"),
+                                tint = smartZenColor,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = smartZenLabel,
+                                fontFamily = AeroHeaderFont,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Black,
+                                color = if (state.smartAutoZenEnabled) smartZenColor else textPrimary
                             )
                         }
                     }
@@ -400,7 +461,7 @@ fun StudioZenDashboard(
                             modifier = Modifier.testTag("zen_passenger_unlock")
                         ) {
                             Text(
-                                text = "PASSENGER",
+                                text = aeroString(R.string.label_passenger),
                                 fontFamily = AeroHeaderFont,
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Black,
@@ -429,7 +490,7 @@ fun StudioZenDashboard(
                         ) {
                             Icon(
                                 imageVector = if (isDark) Icons.Default.DarkMode else Icons.Default.LightMode,
-                                contentDescription = "Theme Mode",
+                                contentDescription = tr("Theme Mode", "Modo de tema"),
                                 tint = themeColor,
                                 modifier = Modifier.size(14.dp)
                             )
@@ -448,48 +509,48 @@ fun StudioZenDashboard(
                     IconButton(
                         onClick = onToggleNightDimmer,
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .background(if (state.isNightDimmerActive) secondary.copy(alpha = 0.28f) else tileSurface)
                             .testTag("zen_dimmer_btn")
                     ) {
                         Icon(
                             imageVector = Icons.Default.BrightnessLow,
-                            contentDescription = "Anti-Glare Dimmer",
+                            contentDescription = tr("Anti-Glare Dimmer", "Atenuador antirreflejo"),
                             tint = if (state.isNightDimmerActive) secondary else textPrimary,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
 
                     IconButton(
                         onClick = onEnableScreenClean,
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .background(tileSurface)
                             .testTag("zen_screen_clean_btn")
                     ) {
                         Icon(
                             imageVector = Icons.Default.CleaningServices,
-                            contentDescription = "Screen Clean Wipe Lock",
+                            contentDescription = tr("Screen Clean Wipe Lock", "Bloqueo para limpiar pantalla"),
                             tint = textPrimary,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
 
                     IconButton(
                         onClick = { if (!isDriverLocked) onOpenCardSelector() },
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .background(tileSurface)
                             .testTag("zen_cards_btn")
                     ) {
                         Icon(
                             imageVector = if (isDriverLocked) Icons.Default.Lock else Icons.Default.ViewCarousel,
-                            contentDescription = "Customize Cards",
+                            contentDescription = tr("Customize Cards", "Personalizar tarjetas"),
                             tint = if (isDriverLocked) Color(0xFFFFB300) else accent,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
@@ -509,83 +570,110 @@ fun StudioZenDashboard(
                     if (isDark) {
                         drawRect(
                             brush = Brush.verticalGradient(
-                                colors = listOf(Color(0xFF060B16), Color(0xFF0B162C), Color(0xFF070E1C))
+                                colors = listOf(Color(0xFF050914), Color(0xFF0B1830), Color(0xFF060C18))
                             )
                         )
-                        // Horizon glow line
+                        // Ambient radial zenith glow synced to drive mood
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(accent.copy(alpha = 0.24f), secondary.copy(alpha = 0.08f), Color.Transparent),
+                                center = Offset(size.width * 0.50f, horizonY * 0.88f),
+                                radius = size.width * 0.42f
+                            ),
+                            radius = size.width * 0.42f,
+                            center = Offset(size.width * 0.50f, horizonY * 0.88f)
+                        )
+                        // Dual horizon glow lines
                         drawLine(
                             brush = Brush.horizontalGradient(
-                                listOf(Color.Transparent, accent.copy(alpha = 0.85f), secondary.copy(alpha = 0.75f), Color.Transparent)
+                                listOf(Color.Transparent, accent.copy(alpha = 0.90f), secondary.copy(alpha = 0.80f), Color.Transparent)
                             ),
                             start = Offset(0f, horizonY),
                             end = Offset(size.width, horizonY),
-                            strokeWidth = 3f
+                            strokeWidth = 3.5f
+                        )
+                        drawLine(
+                            brush = Brush.horizontalGradient(
+                                listOf(Color.Transparent, accent.copy(alpha = 0.25f), Color.Transparent)
+                            ),
+                            start = Offset(0f, horizonY + 8f),
+                            end = Offset(size.width, horizonY + 8f),
+                            strokeWidth = 10f
                         )
                         // Perspective road lane lines moving subtly
                         val cx = size.width * 0.50f
-                        for (lane in listOf(-0.42f, -0.18f, 0.18f, 0.42f)) {
+                        for (lane in listOf(-0.46f, -0.20f, 0.20f, 0.46f)) {
                             drawLine(
                                 color = accent.copy(alpha = 0.24f),
-                                start = Offset(cx + lane * size.width * 0.16f, horizonY),
-                                end = Offset(cx + lane * size.width * 0.85f, size.height),
+                                start = Offset(cx + lane * size.width * 0.14f, horizonY),
+                                end = Offset(cx + lane * size.width * 0.88f, size.height),
                                 strokeWidth = 2.2f
                             )
                         }
                         // Moving speed dashes
-                        val dashes = 5
+                        val dashes = 6
                         for (i in 0 until dashes) {
                             val t = ((i.toFloat() / dashes) + roadFlow) % 1f
                             val y = horizonY + (size.height - horizonY) * (t * t)
-                            val halfSpan = size.width * (0.04f + t * 0.18f)
+                            val halfSpan = size.width * (0.04f + t * 0.20f)
                             drawLine(
-                                color = accent.copy(alpha = (0.15f + t * 0.45f)),
+                                color = accent.copy(alpha = (0.14f + t * 0.50f)),
                                 start = Offset(cx - halfSpan, y),
                                 end = Offset(cx - halfSpan + 18f, y),
-                                strokeWidth = 2f,
+                                strokeWidth = 2.2f,
                                 cap = StrokeCap.Round
                             )
                             drawLine(
-                                color = accent.copy(alpha = (0.15f + t * 0.45f)),
+                                color = accent.copy(alpha = (0.14f + t * 0.50f)),
                                 start = Offset(cx + halfSpan - 18f, y),
                                 end = Offset(cx + halfSpan, y),
-                                strokeWidth = 2f,
+                                strokeWidth = 2.2f,
                                 cap = StrokeCap.Round
                             )
                         }
                     } else {
-                        // Airy Light Studio Backdrop inspired by Photo 3
+                        // Airy Light Studio Backdrop
                         drawRect(
                             brush = Brush.verticalGradient(
-                                colors = listOf(Color(0xFFF5F8FD), Color(0xFFE7EFFA), Color(0xFFD6E3F4))
+                                colors = listOf(Color(0xFFF6F9FE), Color(0xFFE7EFFA), Color(0xFFD6E3F4))
                             )
+                        )
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(accent.copy(alpha = 0.14f), Color.Transparent),
+                                center = Offset(size.width * 0.50f, horizonY * 0.72f),
+                                radius = size.width * 0.36f
+                            ),
+                            radius = size.width * 0.36f,
+                            center = Offset(size.width * 0.50f, horizonY * 0.72f)
                         )
                         drawLine(
                             brush = Brush.horizontalGradient(
-                                listOf(Color.Transparent, Color(0x330F172A), Color.Transparent)
+                                listOf(Color.Transparent, accent.copy(alpha = 0.35f), Color.Transparent)
                             ),
                             start = Offset(0f, horizonY + 12f),
                             end = Offset(size.width, horizonY + 12f),
-                            strokeWidth = 2f
+                            strokeWidth = 2.4f
                         )
                     }
 
-                    // Soft floor shadow directly beneath Spark GT centerpiece
+                    // Soft floor shadow directly beneath centerpiece
                     val carCenter = Offset(size.width * 0.50f, size.height * 0.69f)
                     drawOval(
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                if (isDark) accent.copy(alpha = 0.26f) else Color(0x440F172A),
+                                if (isDark) accent.copy(alpha = 0.28f) else Color(0x2E0F172A),
                                 Color.Transparent
                             ),
                             center = carCenter,
-                            radius = size.width * 0.24f
+                            radius = size.width * 0.25f
                         ),
-                        topLeft = Offset(carCenter.x - size.width * 0.22f, carCenter.y - 14f),
-                        size = androidx.compose.ui.geometry.Size(size.width * 0.44f, 34f)
+                        topLeft = Offset(carCenter.x - size.width * 0.23f, carCenter.y - 14f),
+                        size = androidx.compose.ui.geometry.Size(size.width * 0.46f, 36f)
                     )
 
                     // Red brake taillight aura on left/rear bumper when decelerating
-                    if (brakeGlowAlpha > 0.25f) {
+                    if (!state.hideSparkGtIcons && brakeGlowAlpha > 0.25f) {
                         val tailSpot = Offset(size.width * 0.38f, size.height * 0.54f)
                         drawCircle(
                             brush = Brush.radialGradient(
@@ -675,7 +763,7 @@ fun StudioZenDashboard(
                                     color = textMuted
                                 )
                                 Text(
-                                    text = if (state.gpsStats.isLocked) "GNSS ${state.gpsStats.satellitesUsedInFix} SAT" else "GNSS SEARCHING",
+                                    text = if (state.gpsStats.isLocked) "GNSS ${state.gpsStats.satellitesUsedInFix} SAT" else aeroString(R.string.label_gnss_searching),
                                     fontFamily = AeroHeaderFont,
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold,
@@ -683,9 +771,34 @@ fun StudioZenDashboard(
                                 )
                             }
                         }
+
+                        // Compact Telemetry Badges: Heading, Altitude, Trip
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(top = if (isCompact) 4.dp else 8.dp)
+                        ) {
+                            ZenStatBadge(
+                                text = state.gpsStats.headingFormatted,
+                                color = accent,
+                                isDark = isDark
+                            )
+                            state.gpsStats.altitudeMeters?.let { alt ->
+                                ZenStatBadge(
+                                    text = "${alt.toInt()} m",
+                                    color = secondary,
+                                    isDark = isDark
+                                )
+                            }
+                            ZenStatBadge(
+                                text = state.tripDistanceFormatted,
+                                color = if (isDark) Color(0xFF94A3B8) else Color(0xFF475569),
+                                isDark = isDark
+                            )
+                        }
                     }
 
-                    // CENTER HERO: Open Floating Spark GT Side-Right Render
+                    // CENTER HERO: Open Floating Spark GT Render OR Minimal Telemetry Horizon Ring
                     Box(
                         modifier = Modifier
                             .weight(1.45f)
@@ -696,17 +809,72 @@ fun StudioZenDashboard(
                             .testTag("zen_spark_hero"),
                         contentAlignment = Alignment.Center
                     ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.spark_gt_side_right),
-                            contentDescription = "Chevrolet Spark GT Live View",
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .fillMaxWidth(0.94f)
-                                .fillMaxHeight(0.86f)
-                                .graphicsLayer {
-                                    rotationZ = carPitchRot
+                        if (!state.hideSparkGtIcons) {
+                            Image(
+                                painter = painterResource(id = R.drawable.spark_gt_side_right),
+                                contentDescription = "Chevrolet Spark GT Live View",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxWidth(0.94f)
+                                    .fillMaxHeight(0.86f)
+                                    .graphicsLayer {
+                                        rotationZ = carPitchRot
+                                    }
+                            )
+                        } else {
+                            // Animated Generic Car Silhouette Showcase (or Minimal Horizon Ring)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .testTag("zen_minimal_centerpiece"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CarSilhouetteCanvas(
+                                    silhouette = state.vehicleSilhouette,
+                                    accentColor = accent,
+                                    secondaryColor = secondary,
+                                    speedKmh = state.currentSpeedKmh,
+                                    pitchDegrees = state.vehicleAttitude.pitchDegrees,
+                                    isDarkTheme = isDark,
+                                    isBraking = isBraking,
+                                    showRoadLines = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.96f)
+                                        .fillMaxHeight(0.84f)
+                                )
+                                // Tappable silhouette switcher pill right under the vehicle
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = if (isDark) Color(0xAA0A1322) else Color(0xE0FFFFFF),
+                                    border = BorderStroke(1.dp, accent.copy(alpha = 0.50f)),
+                                    onClick = onCycleSilhouette,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(bottom = 2.dp)
+                                        .testTag("zen_silhouette_switcher")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.DirectionsCar,
+                                            contentDescription = tr("Switch Car Silhouette", "Cambiar silueta del auto"),
+                                            tint = accent,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                        Text(
+                                            text = state.vehicleSilhouette.shortLabel(isEs),
+                                            fontFamily = AeroHeaderFont,
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Black,
+                                            color = if (isDark) Color.White else textPrimary
+                                        )
+                                    }
                                 }
-                        )
+                            }
+                        }
 
                         if (state.isDynamicsSecurityBlocked) {
                             Surface(
@@ -717,7 +885,7 @@ fun StudioZenDashboard(
                                     .padding(bottom = 4.dp)
                             ) {
                                 Text(
-                                    text = "DYNAMICS LOCKED > 50 KM/H",
+                                    text = aeroString(R.string.label_dynamics_locked),
                                     fontFamily = AeroHeaderFont,
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Black,
@@ -735,7 +903,7 @@ fun StudioZenDashboard(
                                 Text(
                                     text = String.format(
                                         Locale.US,
-                                        "PITCH %.1f° · ROLL %.1f°",
+                                        tr("PITCH %.1f° · ROLL %.1f°", "CAB. %.1f° · BAL. %.1f°"),
                                         state.vehicleAttitude.pitchDegrees,
                                         state.vehicleAttitude.rollDegrees
                                     ),
@@ -755,26 +923,36 @@ fun StudioZenDashboard(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        // Vinyl Disc
+                        // Vinyl Disc with live pulsing audio halo
                         Box(
                             modifier = Modifier
-                                .size(if (isCompact) 78.dp else 94.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.radialGradient(
-                                        listOf(accent.copy(alpha = 0.25f), Color.Transparent)
-                                    )
-                                )
+                                .size(if (isCompact) 86.dp else 104.dp)
                                 .clickable { onOpenDashBeat() },
                             contentAlignment = Alignment.Center
                         ) {
+                            if (state.effectivePlaying) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(if (isCompact) 82.dp else 98.dp)
+                                        .graphicsLayer {
+                                            scaleX = vinylHaloPulse
+                                            scaleY = vinylHaloPulse
+                                        }
+                                        .clip(CircleShape)
+                                        .background(
+                                            Brush.radialGradient(
+                                                listOf(accent.copy(alpha = 0.42f), secondary.copy(alpha = 0.16f), Color.Transparent)
+                                            )
+                                        )
+                                )
+                            }
                             Box(
                                 modifier = Modifier
                                     .size(if (isCompact) 66.dp else 80.dp)
                                     .rotate(if (state.effectivePlaying) vinylAngle else 0f)
                                     .clip(CircleShape)
                                     .background(Color(0xFF0E1420))
-                                    .border(2.dp, accent.copy(alpha = 0.6f), CircleShape),
+                                    .border(2.dp, accent.copy(alpha = if (state.effectivePlaying) 0.90f else 0.50f), CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (dashBeatAlbumArt != null) {
@@ -809,7 +987,7 @@ fun StudioZenDashboard(
 
                         val track = state.effectiveTrack
                         Text(
-                            text = track?.title ?: "DashBeat Ready",
+                            text = track?.title ?: aeroString(R.string.label_dashbeat_ready),
                             fontFamily = AeroHeaderFont,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Black,
@@ -818,7 +996,7 @@ fun StudioZenDashboard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = track?.artist ?: "Tap vinyl to launch music",
+                            text = track?.artist ?: aeroString(R.string.label_dashbeat_hint),
                             fontFamily = AeroBodyFont,
                             fontSize = 10.sp,
                             color = textMuted,
@@ -852,10 +1030,10 @@ fun StudioZenDashboard(
                             IconButton(
                                 onClick = onPreviousTrack,
                                 modifier = Modifier
-                                    .size(40.dp)
+                                    .size(48.dp)
                                     .testTag("zen_media_prev")
                             ) {
-                                Icon(Icons.Default.SkipPrevious, contentDescription = "Previous", tint = textPrimary)
+                                Icon(Icons.Default.SkipPrevious, contentDescription = tr("Previous", "Anterior"), tint = textPrimary)
                             }
                             FilledIconButton(
                                 onClick = onPlayPause,
@@ -864,21 +1042,21 @@ fun StudioZenDashboard(
                                     contentColor = contrastOn(accent)
                                 ),
                                 modifier = Modifier
-                                    .size(44.dp)
+                                    .size(48.dp)
                                     .testTag("zen_media_play_pause")
                             ) {
                                 Icon(
                                     imageVector = if (state.effectivePlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                    contentDescription = if (state.effectivePlaying) "Pause" else "Play"
+                                    contentDescription = if (state.effectivePlaying) tr("Pause", "Pausar") else tr("Play", "Reproducir")
                                 )
                             }
                             IconButton(
                                 onClick = onNextTrack,
                                 modifier = Modifier
-                                    .size(40.dp)
+                                    .size(48.dp)
                                     .testTag("zen_media_next")
                             ) {
-                                Icon(Icons.Default.SkipNext, contentDescription = "Next", tint = textPrimary)
+                                Icon(Icons.Default.SkipNext, contentDescription = tr("Next", "Siguiente"), tint = textPrimary)
                             }
                         }
                     }
@@ -920,7 +1098,7 @@ fun StudioZenDashboard(
                             ) {
                                 Icon(Icons.Default.Map, contentDescription = null, tint = Color(0xFF10B981), modifier = Modifier.size(16.dp))
                                 Text(
-                                    text = if (state.isMagicEarthInstalled) "Magic Earth" else "Offline Nav",
+                                    text = if (state.isMagicEarthInstalled) "Magic Earth" else tr("Offline Nav", "Mapa offline"),
                                     fontFamily = AeroHeaderFont,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Black,
@@ -928,7 +1106,7 @@ fun StudioZenDashboard(
                                 )
                             }
                             Text(
-                                text = "¿A dónde?",
+                                text = aeroString(R.string.label_where_to),
                                 fontFamily = AeroBodyFont,
                                 fontSize = 10.sp,
                                 color = Color(0xFF10B981),
@@ -942,11 +1120,11 @@ fun StudioZenDashboard(
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            ZenNavChip("Casa", Color(0xFF10B981), isDark) { onLaunchMagicEarth(NavPresetKind.HOME) }
-                            ZenNavChip("Trabajo", accent, isDark) { onLaunchMagicEarth(NavPresetKind.WORK) }
-                            ZenNavChip("Gas", Color(0xFFFFB300), isDark) { onLaunchMagicEarth(NavPresetKind.GAS_STATION) }
+                            ZenNavChip(aeroString(R.string.label_home), Color(0xFF10B981), isDark) { onLaunchMagicEarth(NavPresetKind.HOME) }
+                            ZenNavChip(aeroString(R.string.label_work), accent, isDark) { onLaunchMagicEarth(NavPresetKind.WORK) }
+                            ZenNavChip(aeroString(R.string.label_gas), Color(0xFFFFB300), isDark) { onLaunchMagicEarth(NavPresetKind.GAS_STATION) }
                             if (state.hasAutoParkingPin) {
-                                ZenNavChip("Mi Parqueo", Color(0xFF38BDF8), isDark) { onLaunchMagicEarth(NavPresetKind.PARKING_PIN) }
+                                ZenNavChip(aeroString(R.string.label_my_parking), Color(0xFF38BDF8), isDark) { onLaunchMagicEarth(NavPresetKind.PARKING_PIN) }
                             }
                         }
                     }
@@ -981,7 +1159,7 @@ fun StudioZenDashboard(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Trip & Guard",
+                                text = aeroString(R.string.label_trip_guard),
                                 fontFamily = AeroHeaderFont,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Black,
@@ -997,21 +1175,21 @@ fun StudioZenDashboard(
 
                         if (state.parkWatchBumpCount > 0) {
                             Text(
-                                text = "PARK BUMP x${state.parkWatchBumpCount}",
+                                text = tr("PARK BUMP x${state.parkWatchBumpCount}", "GOLPE PARQ. x${state.parkWatchBumpCount}"),
                                 fontFamily = AeroHeaderFont,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Black,
                                 color = Color(0xFFFFB300)
                             )
                             Text(
-                                text = "Tap to clear alert",
+                                text = aeroString(R.string.label_tap_clear_alert),
                                 fontFamily = AeroBodyFont,
                                 fontSize = 9.sp,
                                 color = textMuted
                             )
                         } else {
                             Text(
-                                text = "${state.tripDistanceFormatted} · Max ${state.maxSpeedKmhFormatted} km/h",
+                                text = "${state.tripDistanceFormatted} · ${tr("Max", "Máx")} ${state.maxSpeedKmhFormatted} km/h",
                                 fontFamily = AeroBodyFont,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -1020,7 +1198,11 @@ fun StudioZenDashboard(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = if (state.isDynamicsSecurityBlocked) "Dynamics locked >50" else "Tap for Dynamics & Compass",
+                                text = if (state.isDynamicsSecurityBlocked) {
+                                    tr("Dynamics locked >50", "Dinámica bloq. >50")
+                                } else {
+                                    aeroString(R.string.label_tap_dynamics)
+                                },
                                 fontFamily = AeroBodyFont,
                                 fontSize = 9.sp,
                                 color = textMuted,
@@ -1058,17 +1240,17 @@ fun StudioZenDashboard(
                             ) {
                                 IconButton(
                                     onClick = onToggleMute,
-                                    modifier = Modifier.size(28.dp)
+                                    modifier = Modifier.size(40.dp)
                                 ) {
                                     Icon(
                                         imageVector = if (state.isMuted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
-                                        contentDescription = "Mute Volume",
+                                        contentDescription = tr("Mute Volume", "Silenciar volumen"),
                                         tint = if (state.isMuted) Color(0xFFFF5252) else accent,
-                                        modifier = Modifier.size(16.dp)
+                                        modifier = Modifier.size(19.dp)
                                     )
                                 }
                                 Text(
-                                    text = if (state.isMuted) "MUTED" else "VOL ${(state.volumeLevel * 100).toInt()}%",
+                                    text = if (state.isMuted) aeroString(R.string.label_muted) else "VOL ${(state.volumeLevel * 100).toInt()}%",
                                     fontFamily = AeroHeaderFont,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Black,
@@ -1128,14 +1310,14 @@ fun StudioZenDashboard(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "All Apps",
+                                text = aeroString(R.string.label_all_apps),
                                 fontFamily = AeroHeaderFont,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Black,
                                 color = textPrimary
                             )
                             Text(
-                                text = "MORE",
+                                text = aeroString(R.string.label_more),
                                 fontFamily = AeroHeaderFont,
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Black,
@@ -1233,6 +1415,28 @@ private fun ZenNavChip(
 }
 
 @Composable
+private fun ZenStatBadge(
+    text: String,
+    color: Color,
+    isDark: Boolean
+) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = if (isDark) Color(0x660A1322) else Color(0xCCFFFFFF),
+        border = BorderStroke(1.dp, color.copy(alpha = 0.36f))
+    ) {
+        Text(
+            text = text,
+            fontFamily = AeroHeaderFont,
+            fontSize = 8.sp,
+            fontWeight = FontWeight.Black,
+            color = if (isDark) Color(0xFFE2E8F0) else Color(0xFF0F172A),
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+        )
+    }
+}
+
+@Composable
 private fun PinnedAppMiniBadge(
     name: String,
     drawable: Drawable?,
@@ -1252,7 +1456,7 @@ private fun PinnedAppMiniBadge(
         color = accent.copy(alpha = 0.14f),
         border = BorderStroke(1.dp, accent.copy(alpha = 0.30f)),
         onClick = onClick,
-        modifier = modifier.height(44.dp)
+        modifier = modifier.height(48.dp)
     ) {
         Box(contentAlignment = Alignment.Center) {
             if (bmp != null) {

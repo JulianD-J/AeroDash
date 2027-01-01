@@ -13,6 +13,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.AccentPreset
+import com.example.model.AppLanguage
 import com.example.model.CockpitCardType
 import com.example.model.CockpitLayoutStyle
 import com.example.model.DriveMoodMode
@@ -20,6 +21,7 @@ import com.example.model.EqPreset
 import com.example.model.GaugeSkin
 import com.example.model.GlassStyle
 import com.example.model.ThemeMode
+import com.example.model.VehicleSilhouette
 import com.example.model.VoiceLocaleMode
 import com.example.model.WallpaperTheme
 import kotlinx.coroutines.flow.Flow
@@ -57,7 +59,7 @@ data class SavedCockpitPreferences(
     val voiceWakeEnabled: Boolean = true,
     val voiceSensitivityThreshold: Float = 0.22f,
     val voiceTtsEnabled: Boolean = true,
-    val voiceLocaleMode: VoiceLocaleMode = VoiceLocaleMode.AUTO_BILINGUAL,
+    val voiceLocaleMode: VoiceLocaleMode = VoiceLocaleMode.SPANISH_CO,
     val cockpitLayoutStyle: CockpitLayoutStyle = CockpitLayoutStyle.STUDIO_ZEN,
     val driveMoodMode: DriveMoodMode = DriveMoodMode.CITY,
     val speedAdaptiveVolumeEnabled: Boolean = false,
@@ -68,7 +70,12 @@ data class SavedCockpitPreferences(
     val workDestinationQuery: String = "",
     val autoParkingPinLat: Double? = null,
     val autoParkingPinLon: Double? = null,
-    val autoParkingPinTimeMs: Long = 0L
+    val autoParkingPinTimeMs: Long = 0L,
+    val appLanguage: AppLanguage = AppLanguage.SPANISH,
+    val hideSparkGtIcons: Boolean = false,
+    val vehicleSilhouette: VehicleSilhouette = VehicleSilhouette.SPORT_COUPE,
+    val smartAutoZenEnabled: Boolean = false,
+    val assistantEnabled: Boolean = true
 )
 
 class PreferencesManager(private val context: Context) {
@@ -115,6 +122,11 @@ class PreferencesManager(private val context: Context) {
         val AUTO_PARKING_LAT = doublePreferencesKey("auto_parking_lat")
         val AUTO_PARKING_LON = doublePreferencesKey("auto_parking_lon")
         val AUTO_PARKING_TIME_MS = longPreferencesKey("auto_parking_time_ms")
+        val APP_LANGUAGE = stringPreferencesKey("app_language")
+        val HIDE_SPARK_GT_ICONS = booleanPreferencesKey("hide_spark_gt_icons")
+        val VEHICLE_SILHOUETTE = stringPreferencesKey("vehicle_silhouette")
+        val SMART_AUTO_ZEN = booleanPreferencesKey("smart_auto_zen")
+        val ASSISTANT_ENABLED = booleanPreferencesKey("assistant_enabled")
     }
 
     val preferencesFlow: Flow<SavedCockpitPreferences> = context.cockpitDataStore.data
@@ -166,8 +178,8 @@ class PreferencesManager(private val context: Context) {
                 voiceWakeEnabled = prefs[Keys.VOICE_WAKE_ENABLED] ?: true,
                 voiceSensitivityThreshold = (prefs[Keys.VOICE_SENSITIVITY] ?: 0.22f).coerceIn(0.15f, 0.35f),
                 voiceTtsEnabled = prefs[Keys.VOICE_TTS_ENABLED] ?: true,
-                voiceLocaleMode = prefs[Keys.VOICE_LOCALE_MODE]?.let { enumOrDefault(it, VoiceLocaleMode.AUTO_BILINGUAL) }
-                    ?: VoiceLocaleMode.AUTO_BILINGUAL,
+                voiceLocaleMode = prefs[Keys.VOICE_LOCALE_MODE]?.let { enumOrDefault(it, VoiceLocaleMode.SPANISH_CO) }
+                    ?: VoiceLocaleMode.SPANISH_CO,
                 cockpitLayoutStyle = prefs[Keys.COCKPIT_LAYOUT_STYLE]?.let { enumOrDefault(it, CockpitLayoutStyle.STUDIO_ZEN) }
                     ?: CockpitLayoutStyle.STUDIO_ZEN,
                 driveMoodMode = prefs[Keys.DRIVE_MOOD_MODE]?.let { enumOrDefault(it, DriveMoodMode.CITY) }
@@ -181,7 +193,14 @@ class PreferencesManager(private val context: Context) {
                 workDestinationQuery = prefs[Keys.WORK_DESTINATION_QUERY] ?: "",
                 autoParkingPinLat = prefs[Keys.AUTO_PARKING_LAT],
                 autoParkingPinLon = prefs[Keys.AUTO_PARKING_LON],
-                autoParkingPinTimeMs = prefs[Keys.AUTO_PARKING_TIME_MS] ?: 0L
+                autoParkingPinTimeMs = prefs[Keys.AUTO_PARKING_TIME_MS] ?: 0L,
+                appLanguage = prefs[Keys.APP_LANGUAGE]?.let { enumOrDefault(it, AppLanguage.SPANISH) }
+                    ?: AppLanguage.SPANISH,
+                hideSparkGtIcons = prefs[Keys.HIDE_SPARK_GT_ICONS] ?: false,
+                vehicleSilhouette = prefs[Keys.VEHICLE_SILHOUETTE]?.let { enumOrDefault(it, VehicleSilhouette.SPORT_COUPE) }
+                    ?: VehicleSilhouette.SPORT_COUPE,
+                smartAutoZenEnabled = prefs[Keys.SMART_AUTO_ZEN] ?: false,
+                assistantEnabled = prefs[Keys.ASSISTANT_ENABLED] ?: true
             )
         }
 
@@ -388,6 +407,26 @@ class PreferencesManager(private val context: Context) {
                 it.remove(Keys.AUTO_PARKING_TIME_MS)
             }
         }
+    }
+
+    suspend fun saveAppLanguage(language: AppLanguage) {
+        context.cockpitDataStore.edit { it[Keys.APP_LANGUAGE] = language.name }
+    }
+
+    suspend fun saveHideSparkGtIcons(hidden: Boolean) {
+        context.cockpitDataStore.edit { it[Keys.HIDE_SPARK_GT_ICONS] = hidden }
+    }
+
+    suspend fun saveVehicleSilhouette(silhouette: VehicleSilhouette) {
+        context.cockpitDataStore.edit { it[Keys.VEHICLE_SILHOUETTE] = silhouette.name }
+    }
+
+    suspend fun saveSmartAutoZen(enabled: Boolean) {
+        context.cockpitDataStore.edit { it[Keys.SMART_AUTO_ZEN] = enabled }
+    }
+
+    suspend fun saveAssistantEnabled(enabled: Boolean) {
+        context.cockpitDataStore.edit { it[Keys.ASSISTANT_ENABLED] = enabled }
     }
 
     private inline fun <reified T : Enum<T>> enumOrDefault(name: String, default: T): T {

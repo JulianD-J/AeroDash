@@ -11,12 +11,14 @@ import android.media.AudioManager
 import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import coil.Coil
 import com.example.model.AccentPreset
+import com.example.model.AppLanguage
 import com.example.model.CockpitCardType
 import com.example.model.CockpitLayoutStyle
 import com.example.model.DashboardState
@@ -29,6 +31,7 @@ import com.example.model.InstalledApp
 import com.example.model.LaunchTimerState
 import com.example.model.MotionDirection
 import com.example.model.ThemeMode
+import com.example.model.VehicleSilhouette
 import com.example.model.VoiceLocaleMode
 import com.example.model.WallpaperTheme
 import com.example.ota.OtaUiState
@@ -48,9 +51,14 @@ import com.example.util.SavedCockpitPreferences
 import com.example.util.SolarTimeHelper
 import com.example.util.SystemHealthHelper
 import com.example.util.VehicleSensorsHelper
+import com.example.voice.CockpitUiActionType
 import com.example.voice.ParsedVoiceCommand
+import com.example.voice.StatusQueryType
+import com.example.voice.SystemShortcutKind
+import com.example.voice.ToggleSettingKey
 import com.example.voice.VoiceAssistantBus
 import com.example.voice.VoiceCommandHandler
+import com.example.voice.VoiceCommandParser
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -59,7 +67,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -93,6 +104,8 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     private var lastParkWatchBumpMs = 0L
     private var smoothnessEvents = 0
     private var smoothnessSamples = 0
+    private var stoppedZeroSinceMs = System.currentTimeMillis()
+    private var gpsLostSinceMs = 0L
 
     private val _uiState = MutableStateFlow(DashboardState())
     val uiState: StateFlow<DashboardState> = _uiState.asStateFlow()
@@ -204,6 +217,14 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                     refreshSystemHealth()
                 }
                 delay(15_000L)
+            }
+        }
+
+        // 5b. Smart Auto-Zen Mode watcher (> 60s at 0 km/h OR no GPS signal -> Zen, else Normal/Tabbed)
+        viewModelScope.launch {
+            while (isActive) {
+                evaluateSmartAutoZen()
+                delay(2_000L)
             }
         }
 
@@ -321,16 +342,24 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                 speedAdaptiveVolumeEnabled = saved.speedAdaptiveVolumeEnabled,
                 autoParkingPinLat = saved.autoParkingPinLat,
                 autoParkingPinLon = saved.autoParkingPinLon,
-                autoParkingPinTimeMs = saved.autoParkingPinTimeMs
+                autoParkingPinTimeMs = saved.autoParkingPinTimeMs,
+                appLanguage = saved.appLanguage,
+                hideSparkGtIcons = saved.hideSparkGtIcons,
+                vehicleSilhouette = saved.vehicleSilhouette,
+                smartAutoZenEnabled = saved.smartAutoZenEnabled,
+                assistantEnabled = saved.assistantEnabled
             )
         }
 
         VoiceAssistantBus.setPreferences(
-            enabled = saved.voiceWakeEnabled,
+            enabled = saved.assistantEnabled && saved.voiceWakeEnabled,
             threshold = saved.voiceSensitivityThreshold,
             ttsEnabled = saved.voiceTtsEnabled,
             localeMode = saved.voiceLocaleMode
         )
+        if (!saved.assistantEnabled) {
+            WakeWordService.stop(getApplication())
+        }
     }
 
     private suspend fun loadInstalledAppsWithSavedDock(saved: SavedCockpitPreferences) {
@@ -1112,23 +1141,129 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
             android.Manifest.permission.RECORD_AUDIO
         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
         VoiceAssistantBus.setMicPermission(granted)
+        val assistantOn = _uiState.value.assistantEnabled
         val vs = VoiceAssistantBus.uiState.value
+        if (!assistantOn) {
+            WakeWordService.stop(context)
+            return
+        }
         if (granted && vs.isEnabled) {
             WakeWordService.startOrResume(context, vs.sensitivityThreshold)
         }
     }
 
-    fun onMicPermissionChanged(granted: Boolean) {
-        VoiceAssistantBus.setMicPermission(granted)
+    fun onMicPermissionChanged(granted: Boolean, permanentlyDenied: Boolean = false) {
+        VoiceAssistantBus.updateState {
+            it.copy(
+                hasMicPermission = granted,
+                permissionDeniedPermanently = if (granted) false else permanentlyDenied
+            )
+        }
+        if (!_uiState.value.assistantEnabled) {
+            WakeWordService.stop(getApplication())
+            return
+        }
         val vs = VoiceAssistantBus.uiState.value
         if (granted && vs.isEnabled) {
             WakeWordService.startOrResume(getApplication(), vs.sensitivityThreshold)
         }
     }
 
+    fun setAppLanguage(language: AppLanguage) {
+        _uiState.update { it.copy(appLanguage = language) }
+        viewModelScope.launch { preferencesManager.saveAppLanguage(language) }
+    }
+
+    fun toggleHideSparkGtIcons() {
+        setHideSparkGtIcons(!_uiState.value.hideSparkGtIcons)
+    }
+
+    fun setHideSparkGtIcons(hidden: Boolean) {
+        _uiState.update { it.copy(hideSparkGtIcons = hidden) }
+        viewModelScope.launch { preferencesManager.saveHideSparkGtIcons(hidden) }
+    }
+
+    fun setVehicleSilhouette(silhouette: VehicleSilhouette) {
+        _uiState.update { it.copy(vehicleSilhouette = silhouette) }
+        viewModelScope.launch { preferencesManager.saveVehicleSilhouette(silhouette) }
+    }
+
+    fun cycleVehicleSilhouette() {
+        val entries = VehicleSilhouette.entries
+        val next = entries[(entries.indexOf(_uiState.value.vehicleSilhouette) + 1) % entries.size]
+        setVehicleSilhouette(next)
+    }
+
+    fun toggleSmartAutoZen() {
+        setSmartAutoZen(!_uiState.value.smartAutoZenEnabled)
+    }
+
+    fun setSmartAutoZen(enabled: Boolean) {
+        val now = System.currentTimeMillis()
+        if (enabled) {
+            stoppedZeroSinceMs = if (_uiState.value.currentSpeedKmh == 0) now else 0L
+            gpsLostSinceMs = if (!_uiState.value.gpsStats.isLocked || _uiState.value.gpsStats.isSignalLost) now else 0L
+        }
+        _uiState.update { it.copy(smartAutoZenEnabled = enabled) }
+        viewModelScope.launch { preferencesManager.saveSmartAutoZen(enabled) }
+        if (enabled) {
+            evaluateSmartAutoZen(immediateOnNoGps = true)
+        }
+    }
+
+    private fun evaluateSmartAutoZen(immediateOnNoGps: Boolean = false) {
+        val s = _uiState.value
+        if (!s.smartAutoZenEnabled) return
+        val now = System.currentTimeMillis()
+        val hasGps = s.gpsStats.isLocked && !s.gpsStats.isSignalLost
+
+        if (!hasGps) {
+            if (gpsLostSinceMs == 0L) gpsLostSinceMs = now
+            val noGpsElapsed = now - gpsLostSinceMs
+            if ((immediateOnNoGps || noGpsElapsed >= 2_500L) && s.cockpitLayoutStyle != CockpitLayoutStyle.STUDIO_ZEN) {
+                _uiState.update { it.copy(cockpitLayoutStyle = CockpitLayoutStyle.STUDIO_ZEN, currentPageIndex = 0) }
+            }
+            return
+        } else {
+            gpsLostSinceMs = 0L
+        }
+
+        if (s.currentSpeedKmh == 0) {
+            if (stoppedZeroSinceMs == 0L) stoppedZeroSinceMs = now
+            val stoppedElapsed = now - stoppedZeroSinceMs
+            if (stoppedElapsed >= 60_000L && s.cockpitLayoutStyle != CockpitLayoutStyle.STUDIO_ZEN) {
+                _uiState.update { it.copy(cockpitLayoutStyle = CockpitLayoutStyle.STUDIO_ZEN, currentPageIndex = 0) }
+            }
+        } else {
+            stoppedZeroSinceMs = 0L
+            if (s.cockpitLayoutStyle != CockpitLayoutStyle.CLASSIC_DECK) {
+                _uiState.update { it.copy(cockpitLayoutStyle = CockpitLayoutStyle.CLASSIC_DECK) }
+            }
+        }
+    }
+
+    fun toggleAssistantEnabled() {
+        setAssistantEnabled(!_uiState.value.assistantEnabled)
+    }
+
+    fun setAssistantEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(assistantEnabled = enabled) }
+        viewModelScope.launch { preferencesManager.saveAssistantEnabled(enabled) }
+        if (!enabled) {
+            VoiceCommandHandler.cancelActiveSession(getApplication())
+            VoiceAssistantBus.updateState { it.copy(isEnabled = false, isOverlayVisible = false) }
+            WakeWordService.stop(getApplication())
+        } else {
+            val restoreWake = true
+            VoiceAssistantBus.updateState { it.copy(isEnabled = restoreWake) }
+            viewModelScope.launch { preferencesManager.saveVoiceWakeEnabled(restoreWake) }
+            startOrSyncWakeService(getApplication())
+        }
+    }
+
     fun toggleVoiceWakeEnabled() {
+        if (!_uiState.value.assistantEnabled) return
         val next = !VoiceAssistantBus.uiState.value.isEnabled
-        val thresh = VoiceAssistantBus.uiState.value.sensitivityThreshold
         VoiceAssistantBus.updateState { it.copy(isEnabled = next) }
         viewModelScope.launch { preferencesManager.saveVoiceWakeEnabled(next) }
         if (next) {
@@ -1146,7 +1281,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     fun commitVoiceSensitivity() {
         val clamped = VoiceAssistantBus.uiState.value.sensitivityThreshold.coerceIn(0.15f, 0.35f)
         viewModelScope.launch { preferencesManager.saveVoiceSensitivity(clamped) }
-        if (VoiceAssistantBus.uiState.value.isEnabled && VoiceAssistantBus.uiState.value.hasMicPermission) {
+        if (_uiState.value.assistantEnabled && VoiceAssistantBus.uiState.value.isEnabled && VoiceAssistantBus.uiState.value.hasMicPermission) {
             WakeWordService.reloadThreshold(getApplication(), clamped)
         }
     }
@@ -1163,6 +1298,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun triggerManualVoiceCommand() {
+        if (!_uiState.value.assistantEnabled) return
         VoiceCommandHandler.triggerManualCommand(getApplication(), "@HEY_COLE")
     }
 
@@ -1304,18 +1440,20 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
     private fun handleVoiceCockpitAction(cmd: ParsedVoiceCommand): String? {
         val es = cmd.language == "es"
+        val s = uiState.value
+        val ctx = getApplication<Application>()
         return when (cmd) {
             is ParsedVoiceCommand.NavigateDestination -> {
                 launchMagicEarthPreset(cmd.presetKind, cmd.query)
                 when (cmd.presetKind) {
                     NavPresetKind.HOME -> if (es) "Abriendo ruta a casa en Magic Earth" else "Navigating home in Magic Earth"
-                    NavPresetKind.WORK -> if (es) "Abriendo ruta al trabajo en Magic Earth" else "Navigating to work in Magic Earth"
+                    NavPresetKind.WORK -> if (es) "Abriendo ruta al trabajo" else "Navigating to work"
                     NavPresetKind.PARKING_PIN -> if (es) "Mostrando tu carro parqueado" else "Opening parked car pin"
                     NavPresetKind.GAS_STATION -> if (es) "Buscando gasolinera cercana" else "Searching nearby gas stations"
                     NavPresetKind.PARKING_LOT -> if (es) "Buscando parqueadero" else "Searching parking"
                     NavPresetKind.COFFEE -> if (es) "Buscando café cercano" else "Searching nearby coffee"
                     NavPresetKind.OPEN_MAPS -> if (es) "Abriendo Magic Earth" else "Opening Magic Earth"
-                    NavPresetKind.FREE_QUERY -> if (es) "Navegando a ${cmd.query}" else "Navigating to ${cmd.query}"
+                    NavPresetKind.FREE_QUERY -> if (es) "Buscando ${cmd.query} en Magic Earth" else "Navigating to ${cmd.query}"
                 }
             }
             is ParsedVoiceCommand.SwitchDriveMood -> {
@@ -1324,25 +1462,235 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
             }
             is ParsedVoiceCommand.ToggleNightMode -> {
                 setThemeMode(if (cmd.dark) ThemeMode.NEON_DARK else ThemeMode.LIGHT_GLASS)
-                if (cmd.dark) {
-                    if (es) "Modo noche activado" else "Night mode enabled"
+                if (cmd.dark) (if (es) "Modo noche activado" else "Night mode enabled")
+                else (if (es) "Modo día activado" else "Day mode enabled")
+            }
+            is ParsedVoiceCommand.SetThemeMode -> {
+                setThemeMode(cmd.mode)
+                if (es) "Tema automático activado" else "Auto theme active"
+            }
+            is ParsedVoiceCommand.SetLayoutStyle -> {
+                setCockpitLayoutStyle(cmd.style)
+                if (es) "Vista ${cmd.style.shortLabel}" else "Layout ${cmd.style.shortLabel}"
+            }
+            is ParsedVoiceCommand.NavigatePage -> {
+                val count = s.cockpitPages.size.coerceAtLeast(1)
+                val target = cmd.targetPage?.coerceIn(0, count - 1)
+                    ?: (s.currentPageIndex + cmd.delta + count) % count
+                setCurrentPageIndex(target)
+                if (es) "Página ${target + 1}" else "Page ${target + 1}"
+            }
+            is ParsedVoiceCommand.SetGaugeSkin -> {
+                setGaugeSkin(cmd.skin)
+                if (es) "Reloj ${cmd.skin.title}" else "Gauge ${cmd.skin.title}"
+            }
+            is ParsedVoiceCommand.SetGlassStyle -> {
+                setGlassStyle(cmd.style)
+                if (es) "Cristal ${cmd.style.title}" else "Glass ${cmd.style.title}"
+            }
+            is ParsedVoiceCommand.SetAccentPreset -> {
+                setAccentPreset(cmd.preset)
+                if (es) "Color ${cmd.preset.title}" else "Accent ${cmd.preset.title}"
+            }
+            is ParsedVoiceCommand.SetWallpaper -> {
+                setWallpaperTheme(cmd.theme)
+                if (es) "Fondo ${cmd.theme.title}" else "Wallpaper ${cmd.theme.title}"
+            }
+            is ParsedVoiceCommand.SelectSilhouette -> {
+                val next = if (cmd.cycleNext || cmd.silhouette == null) {
+                    val entries = VehicleSilhouette.entries
+                    entries[(entries.indexOf(s.vehicleSilhouette) + 1) % entries.size]
+                } else cmd.silhouette
+                setVehicleSilhouette(next)
+                if (es) "Silueta ${next.label(true)}" else "Silhouette ${next.label(false)}"
+            }
+            is ParsedVoiceCommand.SetEqPreset -> {
+                selectEqPreset(cmd.preset)
+                if (es) "Ecualizador ${cmd.preset.title}" else "EQ ${cmd.preset.title}"
+            }
+            is ParsedVoiceCommand.SetBassBoost -> {
+                setBassBoostStrength(cmd.strength)
+                val pct = cmd.strength / 10
+                if (es) "Bajos al $pct por ciento" else "Bass boost $pct%"
+            }
+            is ParsedVoiceCommand.SetSpeedLimit -> {
+                setSpeedLimitThreshold(cmd.limitKmh)
+                if (cmd.limitKmh <= 0) {
+                    if (es) "Límite de velocidad desactivado" else "Speed limit disabled"
                 } else {
-                    if (es) "Modo día activado" else "Day mode enabled"
+                    if (es) "Límite en ${cmd.limitKmh} kilómetros por hora" else "Speed limit set to ${cmd.limitKmh}"
                 }
             }
+            is ParsedVoiceCommand.SetDynamicsDirection -> {
+                setDynamicsDirectionOverride(cmd.direction)
+                if (es) "Dinámica ${cmd.direction.label}" else "Dynamics ${cmd.direction.label}"
+            }
+            is ParsedVoiceCommand.SetAppLanguage -> {
+                setAppLanguage(cmd.appLanguage)
+                when (cmd.appLanguage) {
+                    AppLanguage.SPANISH -> "Idioma cambiado a español"
+                    AppLanguage.ENGLISH -> "Language switched to English"
+                    AppLanguage.SYSTEM -> if (es) "Idioma automático" else "Auto system language"
+                }
+            }
+            is ParsedVoiceCommand.DisableAssistant -> {
+                setAssistantEnabled(false)
+                if (es) "Cole Assistant desactivado" else "Cole Assistant disabled"
+            }
             is ParsedVoiceCommand.ToggleRaveCave -> {
-                if (cmd.enable && !uiState.value.isRaveCaveAllowed) {
+                if (cmd.enable && !s.isRaveCaveAllowed) {
                     if (es) "Rave Cave solo funciona estacionado" else "Rave Cave is parked-only"
                 } else {
                     toggleRaveCave(cmd.enable)
-                    if (cmd.enable) {
-                        if (es) "Rave Cave activado" else "Rave Cave active"
-                    } else {
-                        if (es) "Saliendo de Rave Cave" else "Exiting Rave Cave"
+                    if (cmd.enable) (if (es) "Rave Cave activado" else "Rave Cave active")
+                    else (if (es) "Saliendo de Rave Cave" else "Exiting Rave Cave")
+                }
+            }
+            is ParsedVoiceCommand.ToggleSetting -> {
+                when (cmd.key) {
+                    ToggleSettingKey.IMMERSIVE_MODE -> if (s.immersiveModeEnabled != cmd.enabled) toggleImmersiveMode()
+                    ToggleSettingKey.HUD_MIRROR -> if (s.isHudMirrored != cmd.enabled) toggleHudMirrored()
+                    ToggleSettingKey.AUTO_BRIGHTNESS -> if (s.autoBrightnessEnabled != cmd.enabled) toggleAutoBrightness()
+                    ToggleSettingKey.NIGHT_DIMMER -> if (s.isNightDimmerActive != cmd.enabled) toggleNightDimmer()
+                    ToggleSettingKey.TUNNEL_AUTO_DARK -> if (s.tunnelAutoDarkEnabled != cmd.enabled) toggleTunnelAutoDark()
+                    ToggleSettingKey.GPS_SMOOTHING -> if (s.gpsSmoothingEnabled != cmd.enabled) toggleGpsSmoothing()
+                    ToggleSettingKey.DRIVER_LOCK -> if (s.smartDriverLockEnabled != cmd.enabled) toggleSmartDriverLock()
+                    ToggleSettingKey.SPEED_LIMIT_SOUND -> if (s.speedLimitAudioAlertEnabled != cmd.enabled) toggleSpeedLimitAudioAlert()
+                    ToggleSettingKey.SPEED_ADAPTIVE_VOLUME -> if (s.speedAdaptiveVolumeEnabled != cmd.enabled) toggleSpeedAdaptiveVolume()
+                    ToggleSettingKey.HIDE_SPARK_ICONS -> setHideSparkGtIcons(cmd.enabled)
+                    ToggleSettingKey.TTS_CONFIRMATION -> if (VoiceAssistantBus.uiState.value.ttsConfirmationEnabled != cmd.enabled) toggleVoiceTtsConfirmation()
+                    ToggleSettingKey.WAKE_WORD -> if (VoiceAssistantBus.uiState.value.isEnabled != cmd.enabled) toggleVoiceWakeEnabled()
+                }
+                if (es) {
+                    if (cmd.enabled) "Activado" else "Desactivado"
+                } else {
+                    if (cmd.enabled) "Enabled" else "Disabled"
+                }
+            }
+            is ParsedVoiceCommand.CockpitAction -> {
+                when (cmd.action) {
+                    CockpitUiActionType.OPEN_DRAWER -> { setAppDrawerOpen(true); if (es) "Abriendo aplicaciones" else "Opening apps" }
+                    CockpitUiActionType.CLOSE_DRAWER -> { setAppDrawerOpen(false); if (es) "Aplicaciones cerradas" else "Apps closed" }
+                    CockpitUiActionType.OPEN_SETTINGS -> { setPersonalizeOpen(true); if (es) "Abriendo ajustes" else "Opening settings" }
+                    CockpitUiActionType.CLOSE_SETTINGS -> { setPersonalizeOpen(false); if (es) "Ajustes cerrados" else "Settings closed" }
+                    CockpitUiActionType.OPEN_CARD_EDITOR -> { setCardSelectorOpen(true); if (es) "Abriendo selector de tarjetas" else "Opening card editor" }
+                    CockpitUiActionType.CLOSE_CARD_EDITOR -> { setCardSelectorOpen(false); if (es) "Selector cerrado" else "Card editor closed" }
+                    CockpitUiActionType.OPEN_SPEED_LIMIT_DIALOG -> { setSpeedLimitDialogOpen(true); if (es) "Abriendo límite de velocidad" else "Opening speed limit" }
+                    CockpitUiActionType.OPEN_EQUALIZER -> { setEqualizerOpen(true); if (es) "Abriendo ecualizador" else "Opening equalizer" }
+                    CockpitUiActionType.CLOSE_EQUALIZER -> { setEqualizerOpen(false); if (es) "Ecualizador cerrado" else "Equalizer closed" }
+                    CockpitUiActionType.CLEAN_SCREEN_ON -> { setScreenCleanMode(true); if (es) "Modo limpieza activo" else "Screen clean active" }
+                    CockpitUiActionType.CLEAN_SCREEN_OFF -> { setScreenCleanMode(false); if (es) "Saliendo de limpieza" else "Exiting screen clean" }
+                    CockpitUiActionType.SAVE_PARKING_PIN -> {
+                        val lat = s.gpsStats.latitude
+                        val lon = s.gpsStats.longitude
+                        if (lat != null && lon != null) {
+                            val now = System.currentTimeMillis()
+                            _uiState.update { it.copy(autoParkingPinLat = lat, autoParkingPinLon = lon, autoParkingPinTimeMs = now) }
+                            viewModelScope.launch { preferencesManager.saveAutoParkingPin(lat, lon, now) }
+                            if (es) "Parqueo guardado" else "Parking spot saved"
+                        } else {
+                            if (es) "Sin señal GPS para guardar parqueo" else "No GPS fix to save parking"
+                        }
                     }
+                    CockpitUiActionType.CLEAR_PARKING_PIN -> { clearAutoParkingPin(); if (es) "Parqueo borrado" else "Parking pin cleared" }
+                    CockpitUiActionType.CALIBRATE_IMU -> { calibrateVehicleSensors(); if (es) "Sensores calibrados en cero" else "IMU sensors zeroed" }
+                    CockpitUiActionType.RESET_TRIP -> { resetTripComputer(); if (es) "Viaje reiniciado" else "Trip computer reset" }
+                    CockpitUiActionType.CLEAR_PARK_ALERTS -> { dismissParkWatchAlert(); if (es) "Alertas de parqueo limpiadas" else "Park alerts cleared" }
+                    CockpitUiActionType.TRIM_RAM -> { trimMemoryNow(); if (es) "Memoria optimizada" else "Memory cleaned" }
+                    CockpitUiActionType.CHECK_OTA -> { checkOtaUpdatesNow(); if (es) "Buscando actualizaciones" else "Checking for updates" }
+                    CockpitUiActionType.REFRESH_DASHBEAT -> { syncDashBeatNow(); if (es) "Sincronizando DashBeat" else "Syncing DashBeat" }
+                    CockpitUiActionType.OPEN_DASHBEAT -> { openDashBeatApp(); if (es) "Abriendo DashBeat" else "Opening DashBeat" }
+                    CockpitUiActionType.SCALE_UP -> { setUiScaleFactor((s.uiScaleFactor + 0.08f).coerceAtMost(1.30f)); if (es) "Interfaz ampliada" else "UI enlarged" }
+                    CockpitUiActionType.SCALE_DOWN -> { setUiScaleFactor((s.uiScaleFactor - 0.08f).coerceAtLeast(0.80f)); if (es) "Interfaz reducida" else "UI scaled down" }
+                    CockpitUiActionType.SCALE_RESET -> { setUiScaleFactor(1.0f); if (es) "Escala normal" else "UI scale reset" }
+                    CockpitUiActionType.SYNC_PASSENGER_OVERRIDE -> { unlockPassengerOverride(); if (es) "Modo pasajero activo" else "Passenger mode active" }
+                    CockpitUiActionType.FOCUS_SPEEDOMETER -> { focusCard(CockpitCardType.SPEEDOMETER); if (es) "Mostrando velocímetro" else "Showing speedometer" }
+                    CockpitUiActionType.FOCUS_DYNAMICS -> { focusCard(CockpitCardType.SPARK_DYNAMICS); if (es) "Mostrando dinámica" else "Showing dynamics" }
+                    CockpitUiActionType.FOCUS_COMPASS -> { focusCard(CockpitCardType.GNSS_COMPASS); if (es) "Mostrando brújula" else "Showing compass" }
+                    CockpitUiActionType.FOCUS_TRIP -> { focusCard(CockpitCardType.TRIP_COMPUTER); if (es) "Mostrando viaje" else "Showing trip computer" }
+                }
+            }
+            is ParsedVoiceCommand.QueryStatus -> {
+                when (cmd.queryType) {
+                    StatusQueryType.SPEED -> if (es) "Vas a ${s.currentSpeedKmh} kilómetros por hora" else "Speed is ${s.currentSpeedKmh} km/h"
+                    StatusQueryType.MAX_SPEED -> if (es) "Máxima de ${s.maxSpeedKmhFormatted} kilómetros por hora" else "Max speed ${s.maxSpeedKmhFormatted} km/h"
+                    StatusQueryType.AVG_SPEED -> if (es) "Promedio de ${s.averageTripSpeedKmh} kilómetros por hora" else "Average speed ${s.averageTripSpeedKmh} km/h"
+                    StatusQueryType.TRIP_DISTANCE -> if (es) "Has recorrido ${s.tripDistanceFormatted}" else "Trip distance is ${s.tripDistanceFormatted}"
+                    StatusQueryType.TIME -> {
+                        val fmt = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())
+                        if (es) "Son las $fmt" else "It is $fmt"
+                    }
+                    StatusQueryType.DATE -> {
+                        val loc = if (es) Locale("es", "CO") else Locale.US
+                        val fmt = SimpleDateFormat("EEEE d MMMM", loc).format(Date())
+                        if (es) "Hoy es $fmt" else "Today is $fmt"
+                    }
+                    StatusQueryType.HEADING -> if (es) "Rumbo ${s.gpsStats.headingFormatted}" else "Heading ${s.gpsStats.headingFormatted}"
+                    StatusQueryType.ALTITUDE -> {
+                        val alt = s.gpsStats.altitudeMeters?.toInt()
+                        if (alt != null) (if (es) "Altitud de $alt metros" else "Altitude $alt meters")
+                        else (if (es) "Sin altitud GPS aún" else "Altitude unavailable")
+                    }
+                    StatusQueryType.SATELLITES -> if (es) "${s.gpsStats.satellitesUsedInFix} satélites fijos de ${s.gpsStats.satellitesCount}" else "${s.gpsStats.satellitesUsedInFix} of ${s.gpsStats.satellitesCount} satellites locked"
+                    StatusQueryType.PICO_PLACA -> s.picoPlacaStatus.badgeText
+                    StatusQueryType.ECO_SCORE -> if (es) "Puntaje de manejo ${s.tripSmoothnessScore} sobre 100" else "Eco score ${s.tripSmoothnessScore} of 100"
+                    StatusQueryType.SUNSET -> if (es) "Amanece ${s.solarSchedule.sunriseTimeFormatted} y anochece ${s.solarSchedule.sunsetTimeFormatted}" else "Sunrise ${s.solarSchedule.sunriseTimeFormatted}, sunset ${s.solarSchedule.sunsetTimeFormatted}"
+                    StatusQueryType.RAM -> if (es) "${s.ramStats.availableRamMb} megas libres" else "${s.ramStats.availableRamMb} MB free RAM"
+                    StatusQueryType.VOLUME -> {
+                        val pct = (s.volumeLevel * 100f).toInt()
+                        if (es) "Volumen al $pct por ciento" else "Volume is $pct percent"
+                    }
+                    StatusQueryType.SPEED_LIMIT -> if (s.speedLimitThresholdKmh > 0) (if (es) "Límite en ${s.speedLimitThresholdKmh}" else "Limit ${s.speedLimitThresholdKmh} km/h") else (if (es) "Límite apagado" else "Limit off")
+                    StatusQueryType.SLOPE -> {
+                        val p = s.vehicleAttitude.pitchDegrees.toInt()
+                        if (es) "Inclinación de $p grados" else "Road pitch $p degrees"
+                    }
+                    StatusQueryType.PARK_WATCH -> if (s.parkWatchBumpCount == 0) (if (es) "Sin golpes registrados" else "No bumps detected") else (if (es) "${s.parkWatchBumpCount} alertas mientras estacionado" else "${s.parkWatchBumpCount} park bump alerts")
+                    StatusQueryType.VERSION -> if (es) "AeroDash versión ${otaUiState.value.selfVersionName}" else "AeroDash version ${otaUiState.value.selfVersionName}"
+                    StatusQueryType.CURRENT_SONG -> if (s.dashBeatState.hasTrack) (if (es) "Suena ${s.dashBeatState.title} de ${s.dashBeatState.artist}" else "Playing ${s.dashBeatState.title} by ${s.dashBeatState.artist}") else (if (es) "No hay música reproduciéndose" else "No music playing")
+                }
+            }
+            is ParsedVoiceCommand.OpenSystemShortcut -> {
+                val action = when (cmd.kind) {
+                    SystemShortcutKind.BLUETOOTH_SETTINGS -> Settings.ACTION_BLUETOOTH_SETTINGS
+                    SystemShortcutKind.WIFI_SETTINGS -> Settings.ACTION_WIFI_SETTINGS
+                    SystemShortcutKind.ANDROID_SETTINGS -> Settings.ACTION_SETTINGS
+                    SystemShortcutKind.PHONE_DIALER -> Intent.ACTION_DIAL
+                }
+                try {
+                    val i = Intent(action).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                    ctx.startActivity(i)
+                    if (es) "Abriendo" else "Opening"
+                } catch (_: Throwable) {
+                    if (es) "No disponible en este equipo" else "Not available on this device"
+                }
+            }
+            is ParsedVoiceCommand.OpenAppByName -> {
+                val q = VoiceCommandParser.normalizeText(cmd.appQuery)
+                val best = s.installedApps
+                    .map { app -> app to VoiceCommandParser.similarityScore(q, app.name) }
+                    .maxByOrNull { it.second }
+                if (best != null && best.second >= 0.55f) {
+                    launchInstalledApp(best.first.packageName)
+                    if (es) "Abriendo ${best.first.name}" else "Opening ${best.first.name}"
+                } else {
+                    setAppDrawerOpen(true)
+                    setAppSearchQuery(cmd.appQuery)
+                    if (es) "No encontré ${cmd.appQuery}, abriendo apps" else "Couldn't find ${cmd.appQuery}, opening drawer"
                 }
             }
             else -> null
+        }
+    }
+
+    private fun focusCard(target: CockpitCardType) {
+        val pages = uiState.value.cockpitPages
+        val existingIdx = pages.indexOfFirst { target in it }
+        if (existingIdx >= 0) {
+            setCockpitLayoutStyle(CockpitLayoutStyle.CLASSIC_DECK)
+            setCurrentPageIndex(existingIdx)
+        } else {
+            setCardSelectorOpen(true)
         }
     }
 

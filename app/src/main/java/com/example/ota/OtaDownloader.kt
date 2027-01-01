@@ -169,7 +169,7 @@ object OtaDownloader {
                 readTimeout = OtaConfig.HTTP_READ_TIMEOUT_MS
                 useCaches = false
                 setRequestProperty("Accept", accept)
-                setRequestProperty("User-Agent", "AeroDash-OTA/1.1.0")
+                setRequestProperty("User-Agent", "AeroDash-OTA/2.1.0")
             }
             val status = conn.responseCode
             if (status in listOf(301, 302, 303, 307, 308)) {

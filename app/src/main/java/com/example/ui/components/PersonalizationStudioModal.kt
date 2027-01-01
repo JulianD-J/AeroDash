@@ -27,13 +27,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.R
 import com.example.model.AccentPreset
+import com.example.model.AppLanguage
 import com.example.model.CockpitLayoutStyle
 import com.example.model.DashboardState
 import com.example.model.GaugeSkin
 import com.example.model.GlassStyle
 import com.example.model.InstalledApp
 import com.example.model.ThemeMode
+import com.example.model.VehicleSilhouette
 import com.example.model.VoiceAssistantUiState
 import com.example.model.VoiceLocaleMode
 import com.example.model.WallpaperTheme
@@ -41,16 +44,19 @@ import com.example.ota.OtaUiState
 import com.example.ui.theme.AeroBodyFont
 import com.example.ui.theme.AeroHeaderFont
 import com.example.ui.theme.contrastOn
+import com.example.util.LocalAeroIsSpanish
 import com.example.util.PicoPlacaCity
+import com.example.util.aeroString
 import com.example.util.glassmorphicSurface
+import com.example.util.tr
 
-private enum class StudioTab(val title: String) {
-    STYLE_COLOR("Style & Wheel"),
-    SOLAR_SAFETY("Solar & Lock"),
-    VOICE_AI("Cole Assistant"),
-    HEAD_UNIT_RAM("Head-Unit & RAM"),
-    DOCK_APPS("Dock & Hide"),
-    OTA_UPDATES("Actualizaciones")
+private enum class StudioTab(val titleRes: Int) {
+    STYLE_COLOR(R.string.tab_style_color),
+    SOLAR_SAFETY(R.string.tab_solar_safety),
+    VOICE_AI(R.string.tab_voice_ai),
+    HEAD_UNIT_RAM(R.string.tab_head_unit_ram),
+    DOCK_APPS(R.string.tab_dock_apps),
+    OTA_UPDATES(R.string.tab_ota_updates)
 }
 
 @Composable
@@ -102,12 +108,18 @@ fun PersonalizationStudioModal(
     onOtaResetManifestUrl: () -> Unit = {},
     onOtaClearCache: () -> Unit = {},
     onOtaClearLogs: () -> Unit = {},
+    onSelectAppLanguage: (AppLanguage) -> Unit = {},
+    onToggleHideSparkGtIcons: () -> Unit = {},
+    onSelectVehicleSilhouette: (VehicleSilhouette) -> Unit = {},
+    onToggleSmartAutoZen: () -> Unit = {},
+    onToggleAssistantEnabled: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     if (!isOpen) return
 
     var selectedTab by remember { mutableStateOf(StudioTab.STYLE_COLOR) }
     val isDark = state.isDarkThemeActive
+    val isEs = LocalAeroIsSpanish.current
     val accent = state.dynamicGlassColors.primaryAccent
     val secondary = state.dynamicGlassColors.secondaryAccent
 
@@ -152,14 +164,14 @@ fun PersonalizationStudioModal(
                         }
                         Column {
                             Text(
-                                text = "AERODASH SETTINGS & STUDIO",
+                                text = aeroString(R.string.settings_header_title),
                                 fontFamily = AeroHeaderFont,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Black,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Theme colors, solar auto-brightness, driver lock, DPI & 4GB RAM",
+                                text = aeroString(R.string.settings_header_subtitle),
                                 fontFamily = AeroBodyFont,
                                 fontSize = 10.sp,
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
@@ -184,16 +196,24 @@ fun PersonalizationStudioModal(
                         ) {
                             Icon(Icons.Default.ViewCarousel, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("PAGES (${state.cockpitPages.size})", fontFamily = AeroHeaderFont, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                            Text(
+                                aeroString(R.string.action_pages, state.cockpitPages.size),
+                                fontFamily = AeroHeaderFont,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Black
+                            )
                         }
 
                         FilledTonalIconButton(
                             onClick = onDismiss,
                             modifier = Modifier
-                                .size(42.dp)
+                                .size(48.dp)
                                 .testTag("personalize_close_button")
                         ) {
-                            Icon(imageVector = Icons.Default.Close, contentDescription = "Close")
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = aeroString(R.string.action_close)
+                            )
                         }
                     }
                 }
@@ -215,12 +235,12 @@ fun PersonalizationStudioModal(
                             modifier = Modifier.testTag("studio_tab_${tab.name}")
                         ) {
                             Text(
-                                text = tab.title.uppercase(),
+                                text = aeroString(tab.titleRes).uppercase(),
                                 fontFamily = AeroHeaderFont,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Black,
                                 color = if (active) contrastOn(accent) else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                             )
                         }
                     }
@@ -237,7 +257,149 @@ fun PersonalizationStudioModal(
                 ) {
                     when (selectedTab) {
                         StudioTab.STYLE_COLOR -> {
-                            StudioSectionTitle("COCKPIT HOME LAYOUT STYLE")
+                            // 2.0.0 Quick Preferences: Language + Hide Spark GT Icons + Enable Voice Assistant
+                            StudioSectionTitle(aeroString(R.string.section_language_quick))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                AppLanguage.entries.forEach { lang ->
+                                    val selected = state.appLanguage == lang
+                                    val langLabelRes = when (lang) {
+                                        AppLanguage.SYSTEM -> R.string.lang_system
+                                        AppLanguage.SPANISH -> R.string.lang_spanish
+                                        AppLanguage.ENGLISH -> R.string.lang_english
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = if (selected) accent else Color(0x18FFFFFF),
+                                        border = BorderStroke(1.dp, if (selected) accent else Color(0x2EFFFFFF)),
+                                        onClick = { onSelectAppLanguage(lang) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("app_language_${lang.name}")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Language,
+                                                contentDescription = null,
+                                                tint = if (selected) contrastOn(accent) else accent,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = aeroString(langLabelRes),
+                                                fontFamily = AeroHeaderFont,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Black,
+                                                color = if (selected) contrastOn(accent) else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                SettingsToggleTile(
+                                    title = aeroString(R.string.toggle_hide_spark_title),
+                                    subtitle = aeroString(R.string.toggle_hide_spark_subtitle),
+                                    checked = state.hideSparkGtIcons,
+                                    onToggle = onToggleHideSparkGtIcons,
+                                    accent = accent,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("toggle_hide_spark_gt")
+                                )
+                                SettingsToggleTile(
+                                    title = aeroString(R.string.toggle_assistant_title),
+                                    subtitle = aeroString(R.string.toggle_assistant_subtitle),
+                                    checked = state.assistantEnabled,
+                                    onToggle = onToggleAssistantEnabled,
+                                    accent = secondary,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("toggle_assistant_enabled")
+                                )
+                            }
+
+                            // Smart Auto-Zen Mode Toggle (>1 min stopped or no GPS -> Zen, else Normal/Tabbed)
+                            SettingsToggleTile(
+                                title = tr("Smart Auto-Zen Mode", "Modo inteligente Auto-Zen"),
+                                subtitle = tr(
+                                    "Switches to Zen when stopped >1 min or GPS is lost; returns to Cards when driving",
+                                    "Cambia a Zen si estás detenido >1 min o sin GPS; vuelve a tarjetas al conducir"
+                                ),
+                                checked = state.smartAutoZenEnabled,
+                                onToggle = onToggleSmartAutoZen,
+                                accent = Color(0xFF00E676),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("toggle_smart_auto_zen")
+                            )
+
+                            // Generic Car Silhouette Picker (Shown prominently so users can choose car themes anytime)
+                            StudioSectionTitle(tr("CAR SILHOUETTE THEME", "SILUETA DE VEHÍCULO"))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                VehicleSilhouette.entries.forEach { sil ->
+                                    val selected = state.vehicleSilhouette == sil
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = if (selected) accent.copy(alpha = 0.24f) else Color(0x16FFFFFF),
+                                        border = BorderStroke(
+                                            if (selected) 2.dp else 1.dp,
+                                            if (selected) accent else Color(0x2AFFFFFF)
+                                        ),
+                                        onClick = { onSelectVehicleSilhouette(sil) },
+                                        modifier = Modifier
+                                            .width(126.dp)
+                                            .height(78.dp)
+                                            .testTag("silhouette_picker_${sil.name}")
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            CarSilhouetteCanvas(
+                                                silhouette = sil,
+                                                accentColor = if (selected) accent else accent.copy(alpha = 0.72f),
+                                                secondaryColor = secondary,
+                                                speedKmh = if (selected) 45 else 0,
+                                                isDarkTheme = isDark,
+                                                showRoadLines = false,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(42.dp)
+                                            )
+                                            Text(
+                                                text = sil.label(isEs),
+                                                fontFamily = AeroHeaderFont,
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Black,
+                                                color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            StudioSectionTitle(aeroString(R.string.settings_layout_style))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -271,9 +433,9 @@ fun PersonalizationStudioModal(
                                                 )
                                                 Text(
                                                     text = if (style == CockpitLayoutStyle.STUDIO_ZEN) {
-                                                        "Open car showcase + rail + bottom bento"
+                                                        tr("Open car showcase + rail + bottom bento", "Vista abierta + barra lateral + accesos rápidos")
                                                     } else {
-                                                        "Multi-card swipeable telemetry deck"
+                                                        tr("Multi-card swipeable telemetry deck", "Panel deslizable de tarjetas de telemetría")
                                                     },
                                                     fontFamily = AeroBodyFont,
                                                     fontSize = 10.sp,
@@ -288,7 +450,7 @@ fun PersonalizationStudioModal(
                                 }
                             }
 
-                            StudioSectionTitle("ACCENT COLOR & DYNAMIC SYNC")
+                            StudioSectionTitle(tr("ACCENT COLOR & DYNAMIC SYNC", "COLOR DE ACENTO Y SINCRONÍA"))
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -354,12 +516,14 @@ fun PersonalizationStudioModal(
                                 onColorSelected = onSelectCustomColorArgb
                             )
 
-                            StudioSectionTitle("COCKPIT WALLPAPER")
+                            StudioSectionTitle(tr("COCKPIT WALLPAPER", "FONDO DE CABINA"))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                WallpaperTheme.entries.forEach { wp ->
+                                WallpaperTheme.entries
+                                    .filter { !(state.hideSparkGtIcons && it == WallpaperTheme.SPARK_GT) }
+                                    .forEach { wp ->
                                     val selected = state.activeWallpaper == wp
                                     Surface(
                                         shape = RoundedCornerShape(18.dp),
@@ -415,7 +579,7 @@ fun PersonalizationStudioModal(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    StudioSectionTitle("SPEEDOMETER CLUSTER")
+                                    StudioSectionTitle(tr("SPEEDOMETER CLUSTER", "DISEÑO DEL VELOCÍMETRO"))
                                     GaugeSkin.entries.forEach { skin ->
                                         val selected = state.gaugeSkin == skin
                                         Surface(
@@ -441,7 +605,7 @@ fun PersonalizationStudioModal(
                                 }
 
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    StudioSectionTitle("GLASS SURFACE DENSITY")
+                                    StudioSectionTitle(tr("GLASS SURFACE DENSITY", "ESTILO DE CRISTAL"))
                                     GlassStyle.entries.forEach { style ->
                                         val selected = state.glassStyle == style
                                         Surface(
@@ -466,7 +630,7 @@ fun PersonalizationStudioModal(
                         }
 
                         StudioTab.SOLAR_SAFETY -> {
-                            StudioSectionTitle("CONSOLIDATED THEME & SOLAR BRIGHTNESS")
+                            StudioSectionTitle(tr("CONSOLIDATED THEME & SOLAR BRIGHTNESS", "TEMA Y BRILLO SOLAR"))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -539,16 +703,20 @@ fun PersonalizationStudioModal(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 SettingsToggleTile(
-                                    title = "Tunnel Auto-Dark",
-                                    subtitle = "Switch to Night theme if GNSS drops > 10 km/h",
+                                    title = tr("Tunnel Auto-Dark", "Modo túnel automático"),
+                                    subtitle = tr("Switch to Night theme if GNSS drops > 10 km/h", "Cambia a oscuro si se pierde GPS > 10 km/h"),
                                     checked = state.tunnelAutoDarkEnabled,
                                     onToggle = onToggleTunnelAutoDark,
                                     accent = accent,
                                     modifier = Modifier.weight(1f)
                                 )
                                 SettingsToggleTile(
-                                    title = "Auto-Brightness (Safe 50%–100%)",
-                                    subtitle = if (state.vehicleAttitude.hasLightSensor) "Light Sensor + Solar (headlight-safe)" else "Solar Curve >= 50% (prevents LCD cutoff)",
+                                    title = tr("Auto-Brightness (Safe 50%–100%)", "Brillo automático (seguro 50%–100%)"),
+                                    subtitle = if (state.vehicleAttitude.hasLightSensor) {
+                                        tr("Light Sensor + Solar (headlight-safe)", "Sensor de luz + curva solar")
+                                    } else {
+                                        tr("Solar Curve >= 50% (prevents LCD cutoff)", "Curva solar >= 50% (no apaga pantalla)")
+                                    },
                                     checked = state.autoBrightnessEnabled,
                                     onToggle = onToggleAutoBrightness,
                                     accent = secondary,
@@ -556,14 +724,14 @@ fun PersonalizationStudioModal(
                                 )
                             }
 
-                            StudioSectionTitle("SMART DRIVING SAFETY LOCK & SPEED ALERT")
+                            StudioSectionTitle(tr("SMART DRIVING SAFETY LOCK & SPEED ALERT", "BLOQUEO DE SEGURIDAD Y LÍMITE"))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 SettingsToggleTile(
-                                    title = "Smart Driver Lock (Left Only > 15 km/h)",
-                                    subtitle = "Locks driver/left edits while keeping passenger music & right dock unlocked",
+                                    title = tr("Smart Driver Lock (Left Only > 15 km/h)", "Bloqueo inteligente (> 15 km/h)"),
+                                    subtitle = tr("Locks driver edits while keeping passenger music unlocked", "Bloquea controles del conductor y deja libre la música"),
                                     checked = state.smartDriverLockEnabled,
                                     onToggle = onToggleSmartDriverLock,
                                     accent = Color(0xFFFFB300),
@@ -587,13 +755,13 @@ fun PersonalizationStudioModal(
                                     ) {
                                         Column {
                                             Text(
-                                                text = "Speed Warning Threshold",
+                                                text = tr("Speed Warning Threshold", "Alerta de límite de velocidad"),
                                                 fontFamily = AeroHeaderFont,
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.Bold
                                             )
                                             Text(
-                                                text = if (state.speedLimitThresholdKmh > 0) "${state.speedLimitThresholdKmh} km/h active" else "Disabled",
+                                                text = if (state.speedLimitThresholdKmh > 0) "${state.speedLimitThresholdKmh} km/h" else tr("Disabled", "Desactivada"),
                                                 fontFamily = AeroBodyFont,
                                                 fontSize = 10.sp,
                                                 color = accent
@@ -604,10 +772,10 @@ fun PersonalizationStudioModal(
                                 }
                             }
 
-                            StudioSectionTitle("HIGHWAY AUTO-VOL, PICO Y PLACA & MAGIC EARTH")
+                            StudioSectionTitle(tr("HIGHWAY AUTO-VOL, PICO Y PLACA & MAGIC EARTH", "VOLUMEN AUTO, PICO Y PLACA Y MAPAS"))
                             SettingsToggleTile(
-                                title = "Speed-Adaptive Cabin Volume",
-                                subtitle = "Automatically boosts +1 volume step above 65 km/h & softens below 40 km/h",
+                                title = tr("Speed-Adaptive Cabin Volume", "Volumen automático según velocidad"),
+                                subtitle = tr("Boosts +1 step above 65 km/h & softens below 40 km/h", "Sube +1 paso sobre 65 km/h y suaviza bajo 40 km/h"),
                                 checked = state.speedAdaptiveVolumeEnabled,
                                 onToggle = onToggleSpeedAdaptiveVolume,
                                 accent = secondary,
@@ -730,7 +898,7 @@ fun PersonalizationStudioModal(
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Text(
-                                        text = "MAGIC EARTH 1-TAP PRESETS (CASA / TRABAJO)",
+                                        text = tr("MAGIC EARTH 1-TAP PRESETS (HOME / WORK)", "ACCESOS RÁPIDOS MAGIC EARTH (CASA / TRABAJO)"),
                                         fontFamily = AeroHeaderFont,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Black,
@@ -743,14 +911,14 @@ fun PersonalizationStudioModal(
                                         OutlinedTextField(
                                             value = homeInput,
                                             onValueChange = { homeInput = it },
-                                            label = { Text("Casa / Home address or search", fontSize = 10.sp) },
+                                            label = { Text(tr("Home address or search", "Dirección de casa o búsqueda"), fontSize = 10.sp) },
                                             singleLine = true,
                                             modifier = Modifier.weight(1f)
                                         )
                                         OutlinedTextField(
                                             value = workInput,
                                             onValueChange = { workInput = it },
-                                            label = { Text("Trabajo / Work address or search", fontSize = 10.sp) },
+                                            label = { Text(tr("Work address or search", "Dirección de trabajo o búsqueda"), fontSize = 10.sp) },
                                             singleLine = true,
                                             modifier = Modifier.weight(1f)
                                         )
@@ -761,7 +929,7 @@ fun PersonalizationStudioModal(
                                         colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = contrastOn(accent)),
                                         modifier = Modifier.align(Alignment.End)
                                     ) {
-                                        Text("SAVE DESTINATIONS", fontFamily = AeroHeaderFont, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                                        Text(aeroString(R.string.settings_save_destinations), fontFamily = AeroHeaderFont, fontSize = 10.sp, fontWeight = FontWeight.Black)
                                     }
                                 }
                             }
@@ -771,6 +939,8 @@ fun PersonalizationStudioModal(
                             VoiceSettingsTab(
                                 state = state,
                                 voiceState = voiceState,
+                                assistantEnabled = state.assistantEnabled,
+                                onToggleAssistantEnabled = onToggleAssistantEnabled,
                                 onRequestMicPermission = onRequestMicPermission,
                                 onToggleVoiceWake = onToggleVoiceWake,
                                 onSensitivityChange = onVoiceSensitivityChange,
