@@ -41,6 +41,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -226,15 +228,28 @@ fun DashboardScreen(
                 isDark = uiState.isDarkThemeActive,
                 dynamicColors = uiState.dynamicGlassColors
             ) {
-                BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+                BoxWithConstraints(
+                    modifier = modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    awaitPointerEvent(pass = PointerEventPass.Initial)
+                                    viewModel.recordUserInteraction()
+                                }
+                            }
+                        }
+                ) {
                     val isCompactHeight = maxHeight < 460.dp
                     val isNarrowWidth = maxWidth < 600.dp
                     val outerPadding = if (isCompactHeight) 8.dp else 14.dp
                     val itemSpacing = if (isCompactHeight) 8.dp else 12.dp
 
-                    // 1. Wallpaper Background Layer (suppresses Spark GT photo when hideSparkGtIcons is active)
+                    // 1. Wallpaper Background Layer (supports Retro Synthwave 80s Canvas + hides Spark GT when requested)
                     val showSparkWallpaper = uiState.activeWallpaper == WallpaperTheme.SPARK_GT && !uiState.hideSparkGtIcons
-                    if (uiState.activeWallpaper == WallpaperTheme.CUSTOM_DEVICE && uiState.customWallpaperUri != null) {
+                    if (uiState.isSynthwaveActive) {
+                        SynthwaveHorizonCanvas(speedKmh = uiState.currentSpeedKmh)
+                    } else if (uiState.activeWallpaper == WallpaperTheme.CUSTOM_DEVICE && uiState.customWallpaperUri != null) {
                         AsyncImage(
                             model = uiState.customWallpaperUri,
                             contentDescription = "Custom Device Wallpaper",
@@ -476,6 +491,7 @@ fun DashboardScreen(
                                 onDismissParkWatch = { viewModel.dismissParkWatchAlert() },
                                 onToggleSmartAutoZen = { viewModel.toggleSmartAutoZen() },
                                 onCycleSilhouette = { viewModel.cycleVehicleSilhouette() },
+                                onExecuteFavoriteCommand = { viewModel.submitQuickVoiceCommand(it) },
                                 modifier = pageModifier
                             )
                         } else if (isNarrowWidth) {
@@ -647,6 +663,16 @@ fun DashboardScreen(
                     onSelectVehicleSilhouette = { viewModel.setVehicleSilhouette(it) },
                     onToggleSmartAutoZen = { viewModel.toggleSmartAutoZen() },
                     onToggleAssistantEnabled = { viewModel.toggleAssistantEnabled() },
+                    onUpdateCarStyle = { viewModel.updateCarStyle(it) },
+                    onToggleCarSpoiler = { viewModel.toggleCarSpoiler() },
+                    onToggleCarRoofRack = { viewModel.toggleCarRoofRack() },
+                    onSetLicensePlate = { text, style -> viewModel.setLicensePlate(text, style) },
+                    onToggleSynthwave = { viewModel.setSynthwaveThemeEnabled(it) },
+                    onToggleStartupAnim = { viewModel.setStartupAnimationEnabled(it) },
+                    onReplayStartupAnim = { viewModel.replayStartupAnimation() },
+                    onToggleIdleSaver = { viewModel.setIdleSaverEnabled(it) },
+                    onSetIdleSaverTimeout = { viewModel.setIdleSaverTimeoutMinutes(it) },
+                    onPreviewIdleSaver = { viewModel.previewIdleSaver() },
                     onDismiss = { viewModel.setPersonalizeOpen(false) }
                 )
 
@@ -762,11 +788,39 @@ fun DashboardScreen(
                     )
                 }
 
+                // 11d. Live Turn-Signal Style Corner Ambient G-Force Light Strips
+                CornerGLightOverlay(
+                    lateralAccelMps2 = uiState.vehicleAttitude.lateralAccelMps2,
+                    accentColor = animatedAccent,
+                    enabled = !uiState.isRaveCaveActive && !uiState.isIdleSaverActive && !uiState.showStartupAnimation
+                )
+
                 // 12. Screen-Cleaning Wipe Lock Overlay
                 ScreenCleanOverlay(
                     isVisible = uiState.isScreenCleanMode,
                     accent = animatedAccent,
                     onUnlock = { viewModel.setScreenCleanMode(false) }
+                )
+
+                // 12b. Smart Burn-In-Safe Idle Screen Saver Overlay
+                IdleScreenSaverOverlay(
+                    visible = uiState.isIdleSaverActive && !uiState.isRaveCaveActive && !uiState.isScreenCleanMode && !uiState.showStartupAnimation,
+                    gpsStats = uiState.gpsStats,
+                    carStyle = uiState.carStyle,
+                    accentColor = animatedAccent,
+                    isSpanish = uiState.appLanguage == com.example.model.AppLanguage.SPANISH,
+                    onDismiss = { viewModel.recordUserInteraction() }
+                )
+
+                // 12c. Startup Welcome Animation Sequence (Skippable on tap)
+                StartupWelcomeOverlay(
+                    visible = uiState.showStartupAnimation,
+                    silhouette = uiState.vehicleSilhouette,
+                    carStyle = uiState.carStyle,
+                    accentColor = animatedAccent,
+                    secondaryColor = animatedSecondary,
+                    isSynthwave = uiState.isSynthwaveActive,
+                    onFinished = { viewModel.dismissStartupAnimation() }
                 )
 
                 // 13. Fullscreen Material 3 Expressive "Cole Assistant" Live Voice Overlay (Top Z-Order)
@@ -777,7 +831,8 @@ fun DashboardScreen(
                         onCancelSession = { viewModel.cancelVoiceSession() },
                         onSubmitQuickCommand = { viewModel.submitQuickVoiceCommand(it) },
                         onRequestMicPermission = launchVoiceWithPermissionCheck,
-                        onOpenAppSettings = openAppSettings
+                        onOpenAppSettings = openAppSettings,
+                        onToggleFavoriteCommand = { viewModel.toggleFavoriteVoiceCommand(it) }
                     )
                 }
             }

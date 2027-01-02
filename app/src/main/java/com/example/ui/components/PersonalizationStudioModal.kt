@@ -30,11 +30,13 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.model.AccentPreset
 import com.example.model.AppLanguage
+import com.example.model.CarStyleConfig
 import com.example.model.CockpitLayoutStyle
 import com.example.model.DashboardState
 import com.example.model.GaugeSkin
 import com.example.model.GlassStyle
 import com.example.model.InstalledApp
+import com.example.model.LicensePlateStyle
 import com.example.model.ThemeMode
 import com.example.model.VehicleSilhouette
 import com.example.model.VoiceAssistantUiState
@@ -113,6 +115,16 @@ fun PersonalizationStudioModal(
     onSelectVehicleSilhouette: (VehicleSilhouette) -> Unit = {},
     onToggleSmartAutoZen: () -> Unit = {},
     onToggleAssistantEnabled: () -> Unit = {},
+    onUpdateCarStyle: (CarStyleConfig) -> Unit = {},
+    onToggleCarSpoiler: () -> Unit = {},
+    onToggleCarRoofRack: () -> Unit = {},
+    onSetLicensePlate: (String, LicensePlateStyle) -> Unit = { _, _ -> },
+    onToggleSynthwave: (Boolean) -> Unit = {},
+    onToggleStartupAnim: (Boolean) -> Unit = {},
+    onReplayStartupAnim: () -> Unit = {},
+    onToggleIdleSaver: (Boolean) -> Unit = {},
+    onSetIdleSaverTimeout: (Int) -> Unit = {},
+    onPreviewIdleSaver: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     if (!isOpen) return
@@ -399,6 +411,22 @@ fun PersonalizationStudioModal(
                                 }
                             }
 
+                            StudioSectionTitle(tr("CAR CUSTOMIZER & COCKPIT EXPERIENCE", "PERSONALIZAR AUTO Y EXPERIENCIA"))
+                            CarCustomizerSection(
+                                state = state,
+                                isEs = isEs,
+                                onUpdateCarStyle = onUpdateCarStyle,
+                                onToggleSpoiler = onToggleCarSpoiler,
+                                onToggleRoofRack = onToggleCarRoofRack,
+                                onSetLicensePlate = onSetLicensePlate,
+                                onToggleSynthwave = onToggleSynthwave,
+                                onToggleStartupAnim = onToggleStartupAnim,
+                                onReplayStartupAnim = onReplayStartupAnim,
+                                onToggleIdleSaver = onToggleIdleSaver,
+                                onSetIdleSaverTimeout = onSetIdleSaverTimeout,
+                                onPreviewIdleSaver = onPreviewIdleSaver
+                            )
+
                             StudioSectionTitle(aeroString(R.string.settings_layout_style))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -540,7 +568,9 @@ fun PersonalizationStudioModal(
                                             .height(86.dp)
                                     ) {
                                         Box(modifier = Modifier.fillMaxSize()) {
-                                            if (wp.drawableResId != 0) {
+                                            if (wp == WallpaperTheme.SYNTHWAVE_80S) {
+                                                SynthwaveHorizonCanvas(speedKmh = 0)
+                                            } else if (wp.drawableResId != 0) {
                                                 Image(
                                                     painter = painterResource(id = wp.drawableResId),
                                                     contentDescription = wp.title,

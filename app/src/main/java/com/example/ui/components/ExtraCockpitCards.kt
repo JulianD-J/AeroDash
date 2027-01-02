@@ -998,16 +998,5 @@ private fun MetricTile(
     }
 }
 
-private fun Drawable.toSafeBitmap(): Bitmap? {
-    return try {
-        val w = if (intrinsicWidth > 0) intrinsicWidth else 128
-        val h = if (intrinsicHeight > 0) intrinsicHeight else 128
-        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        setBounds(0, 0, canvas.width, canvas.height)
-        draw(canvas)
-        bitmap
-    } catch (_: Throwable) {
-        null
-    }
-}
+private fun Drawable.toSafeBitmap(): Bitmap? =
+    com.example.util.SafeBitmap.drawableToSafeBitmap(this, maxPx = 96)

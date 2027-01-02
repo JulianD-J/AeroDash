@@ -109,6 +109,7 @@ fun StudioZenDashboard(
     onDismissParkWatch: () -> Unit,
     onToggleSmartAutoZen: () -> Unit = {},
     onCycleSilhouette: () -> Unit = {},
+    onExecuteFavoriteCommand: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isDark = state.isDarkThemeActive
@@ -564,15 +565,18 @@ fun StudioZenDashboard(
                     .clip(RoundedCornerShape(28.dp))
                     .border(1.dp, tileBorder, RoundedCornerShape(28.dp))
             ) {
-                // Atmospheric Studio / Horizon Canvas
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val horizonY = size.height * 0.64f
-                    if (isDark) {
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(Color(0xFF050914), Color(0xFF0B1830), Color(0xFF060C18))
+                // Atmospheric Studio / Horizon Canvas (or full Retro Synthwave 80s Grid Horizon)
+                if (state.isSynthwaveActive) {
+                    SynthwaveHorizonCanvas(speedKmh = state.currentSpeedKmh)
+                } else {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val horizonY = size.height * 0.64f
+                        if (isDark) {
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(Color(0xFF050914), Color(0xFF0B1830), Color(0xFF060C18))
+                                )
                             )
-                        )
                         // Ambient radial zenith glow synced to drive mood
                         drawCircle(
                             brush = Brush.radialGradient(
@@ -684,6 +688,7 @@ fun StudioZenDashboard(
                             radius = 72f,
                             center = tailSpot
                         )
+                    }
                     }
                 }
 
@@ -810,17 +815,31 @@ fun StudioZenDashboard(
                         contentAlignment = Alignment.Center
                     ) {
                         if (!state.hideSparkGtIcons) {
-                            Image(
-                                painter = painterResource(id = R.drawable.spark_gt_side_right),
-                                contentDescription = "Chevrolet Spark GT Live View",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier
-                                    .fillMaxWidth(0.94f)
-                                    .fillMaxHeight(0.86f)
-                                    .graphicsLayer {
-                                        rotationZ = carPitchRot
-                                    }
-                            )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.spark_gt_side_right),
+                                    contentDescription = "Chevrolet Spark GT Live View",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.94f)
+                                        .weight(1f)
+                                        .graphicsLayer {
+                                            rotationZ = carPitchRot
+                                        }
+                                )
+                                if (state.carStyle.licensePlateText.isNotBlank()) {
+                                    LicensePlateTag(
+                                        plateText = state.carStyle.licensePlateText,
+                                        style = state.carStyle.licensePlateStyle,
+                                        neonColor = Color(state.carStyle.rimGlowArgb.toInt()),
+                                        modifier = Modifier.padding(bottom = 4.dp)
+                                    )
+                                }
+                            }
                         } else {
                             // Animated Generic Car Silhouette Showcase (or Minimal Horizon Ring)
                             Box(
@@ -838,39 +857,52 @@ fun StudioZenDashboard(
                                     isDarkTheme = isDark,
                                     isBraking = isBraking,
                                     showRoadLines = true,
+                                    carStyle = state.carStyle,
                                     modifier = Modifier
                                         .fillMaxWidth(0.96f)
                                         .fillMaxHeight(0.84f)
                                 )
-                                // Tappable silhouette switcher pill right under the vehicle
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = if (isDark) Color(0xAA0A1322) else Color(0xE0FFFFFF),
-                                    border = BorderStroke(1.dp, accent.copy(alpha = 0.50f)),
-                                    onClick = onCycleSilhouette,
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)
                                         .padding(bottom = 2.dp)
-                                        .testTag("zen_silhouette_switcher")
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    if (state.carStyle.licensePlateText.isNotBlank()) {
+                                        LicensePlateTag(
+                                            plateText = state.carStyle.licensePlateText,
+                                            style = state.carStyle.licensePlateStyle,
+                                            neonColor = Color(state.carStyle.rimGlowArgb.toInt())
+                                        )
+                                    }
+                                    // Tappable silhouette switcher pill right under the vehicle
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = if (isDark) Color(0xAA0A1322) else Color(0xE0FFFFFF),
+                                        border = BorderStroke(1.dp, accent.copy(alpha = 0.50f)),
+                                        onClick = onCycleSilhouette,
+                                        modifier = Modifier.testTag("zen_silhouette_switcher")
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Default.DirectionsCar,
-                                            contentDescription = tr("Switch Car Silhouette", "Cambiar silueta del auto"),
-                                            tint = accent,
-                                            modifier = Modifier.size(12.dp)
-                                        )
-                                        Text(
-                                            text = state.vehicleSilhouette.shortLabel(isEs),
-                                            fontFamily = AeroHeaderFont,
-                                            fontSize = 9.sp,
-                                            fontWeight = FontWeight.Black,
-                                            color = if (isDark) Color.White else textPrimary
-                                        )
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.DirectionsCar,
+                                                contentDescription = tr("Switch Car Silhouette", "Cambiar silueta del auto"),
+                                                tint = accent,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                            Text(
+                                                text = state.vehicleSilhouette.shortLabel(isEs),
+                                                fontFamily = AeroHeaderFont,
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Black,
+                                                color = if (isDark) Color.White else textPrimary
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1063,11 +1095,63 @@ fun StudioZenDashboard(
                 }
             }
 
+            // 2B-bis. Pinned Favorite Voice Command Chips Strip (1-tap execute without speaking)
+            if (state.assistantEnabled && state.favoriteVoiceCommandIds.isNotEmpty()) {
+                val favEntries = remember(state.favoriteVoiceCommandIds) {
+                    state.favoriteVoiceCommandIds.mapNotNull { id ->
+                        com.example.voice.VoiceCommandCatalog.entries.firstOrNull { it.id == id }
+                    }
+                }
+                if (favEntries.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        favEntries.forEach { entry ->
+                            val phrase = entry.primaryPhrase(isEs)
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = tileSurface,
+                                border = BorderStroke(1.dp, accent.copy(alpha = 0.42f)),
+                                onClick = { onExecuteFavoriteCommand(phrase) },
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("zen_fav_voice_${entry.id}")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Star,
+                                        contentDescription = null,
+                                        tint = Color(0xFFFFD600),
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = phrase,
+                                        fontFamily = AeroHeaderFont,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = textPrimary,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // 2C. BOTTOM 4-TILE BENTO STRIP
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(if (isCompact) 96.dp else 112.dp),
+                    .height(if (isCompact) 92.dp else 106.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 // Tile 1: Magic Earth Offline Navigation + 1-Tap Quick Chips
@@ -1445,11 +1529,7 @@ private fun PinnedAppMiniBadge(
     modifier: Modifier = Modifier
 ) {
     val bmp = remember(drawable) {
-        try {
-            drawable?.toBitmap(64, 64)?.asImageBitmap()
-        } catch (_: Throwable) {
-            null
-        }
+        com.example.util.SafeBitmap.drawableToSafeBitmap(drawable, maxPx = 64)?.asImageBitmap()
     }
     Surface(
         shape = RoundedCornerShape(14.dp),

@@ -392,8 +392,8 @@ class WakeWordService : Service() {
                     if (!prefs.voiceWakeEnabled) {
                         stopCaptureLoop()
                         VoiceAssistantBus.setAssistantState(VoiceAssistantState.DISABLED)
-                        stopForeground(STOP_FOREGROUND_REMOVE)
-                        stopSelf()
+                        try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Throwable) {}
+                        try { stopSelf() } catch (_: Throwable) {}
                         return@launch
                     }
                     desiredTarget = AudioStreamTarget.KWS_WAKE_WORD
@@ -960,16 +960,18 @@ class WakeWordService : Service() {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Cole Assistant · Offline Voice",
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = "Colediverti always-on offline Sherpa-ONNX KWS & STT for AeroDash Spark GT"
-                setShowBadge(false)
-            }
-            nm.createNotificationChannel(channel)
+            try {
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+                val channel = NotificationChannel(
+                    CHANNEL_ID,
+                    "Cole Assistant · Offline Voice",
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply {
+                    description = "Colediverti always-on offline Sherpa-ONNX KWS & STT for AeroDash Spark GT"
+                    setShowBadge(false)
+                }
+                nm.createNotificationChannel(channel)
+            } catch (_: Throwable) {}
         }
     }
 

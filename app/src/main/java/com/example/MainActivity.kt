@@ -22,7 +22,9 @@ class MainActivity : ComponentActivity(), ComponentCallbacks2 {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        try {
+            enableEdgeToEdge()
+        } catch (_: Throwable) {}
         setContent {
             val state by dashboardViewModel.uiState.collectAsState()
 

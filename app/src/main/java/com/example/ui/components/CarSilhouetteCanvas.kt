@@ -6,9 +6,18 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -21,14 +30,22 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.model.CarStyleConfig
+import com.example.model.LicensePlateStyle
 import com.example.model.VehicleSilhouette
+import com.example.ui.theme.AeroDisplayFont
+import com.example.ui.theme.AeroHeaderFont
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
 /**
  * Animated premium side-profile vehicle silhouette rendered purely via Compose Canvas.
- * Reacts smoothly to live speed (wheel spin + road streaks), IMU pitch/roll, headlights, and braking.
+ * Supports custom body paint, glass tint, rim glow, headlight temperature, optional sport spoiler
+ * & roof-rack, live wheel spin, IMU pitch/roll, braking glow, and startup headlight flare.
  */
 @Composable
 fun CarSilhouetteCanvas(
@@ -41,6 +58,8 @@ fun CarSilhouetteCanvas(
     isBraking: Boolean = false,
     isReverse: Boolean = false,
     showRoadLines: Boolean = true,
+    carStyle: CarStyleConfig = CarStyleConfig(),
+    headlightFlare: Float = 1f,
     modifier: Modifier = Modifier
 ) {
     val infinite = rememberInfiniteTransition(label = "car_silhouette_motion")
@@ -63,6 +82,11 @@ fun CarSilhouetteCanvas(
         label = "idle_breath"
     )
 
+    val customBodyBase = Color(carStyle.bodyColorArgb.toInt())
+    val customGlassTint = Color(carStyle.glassTintArgb.toInt())
+    val customRimGlow = Color(carStyle.rimGlowArgb.toInt())
+    val customHeadlight = Color(carStyle.headlightColorArgb.toInt())
+
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
@@ -77,11 +101,11 @@ fun CarSilhouetteCanvas(
             0f
         }
 
-        // Ground shadow & ambient neon underglow
+        // Ground shadow & ambient neon underglow tinted with rim glow
         drawOval(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    accentColor.copy(alpha = if (isDarkTheme) 0.34f else 0.22f),
+                    customRimGlow.copy(alpha = if (isDarkTheme) 0.34f else 0.22f),
                     secondaryColor.copy(alpha = 0.08f),
                     Color.Transparent
                 ),
@@ -119,7 +143,7 @@ fun CarSilhouetteCanvas(
             }
         }
 
-        // Minimal Horizon mode: draw glowing horizon arc + telemetry bars instead of car body
+        // Minimal Horizon mode
         if (silhouette == VehicleSilhouette.NONE_HORIZON) {
             val cx = w * 0.5f
             val cy = h * 0.56f
@@ -162,28 +186,34 @@ fun CarSilhouetteCanvas(
             }
         }
 
+        val flareClamped = headlightFlare.coerceIn(0f, 1.8f)
+
         rotate(degrees = -clampedPitch, pivot = Offset(w * 0.5f, groundY - h * 0.18f)) {
             val spec = buildSilhouetteSpec(silhouette, w, groundY + bodyShiftY, h)
 
-            // Soft LED headlight beam
-            val beamPath = Path().apply {
-                moveTo(spec.headlightCenter.x, spec.headlightCenter.y - h * 0.03f)
-                lineTo(w * 0.99f, spec.headlightCenter.y - h * 0.11f)
-                lineTo(w * 0.99f, groundY)
-                lineTo(spec.headlightCenter.x, spec.headlightCenter.y + h * 0.04f)
-                close()
-            }
-            drawPath(
-                path = beamPath,
-                brush = Brush.horizontalGradient(
-                    colors = listOf(
-                        (if (isDarkTheme) Color(0xFFE0F7FA) else accentColor).copy(alpha = if (isDarkTheme) 0.42f else 0.18f),
-                        Color.Transparent
-                    ),
-                    startX = spec.headlightCenter.x,
-                    endX = w * 0.99f
+            // Custom LED headlight beam with optional startup flare boost
+            if (flareClamped > 0.05f) {
+                val beamAlpha = ((if (isDarkTheme) 0.42f else 0.20f) * flareClamped).coerceIn(0f, 0.85f)
+                val beamPath = Path().apply {
+                    moveTo(spec.headlightCenter.x, spec.headlightCenter.y - h * 0.03f)
+                    lineTo(w * 0.99f, spec.headlightCenter.y - h * (0.11f + 0.06f * (flareClamped - 1f).coerceAtLeast(0f)))
+                    lineTo(w * 0.99f, groundY + h * 0.01f)
+                    lineTo(spec.headlightCenter.x, spec.headlightCenter.y + h * 0.04f)
+                    close()
+                }
+                drawPath(
+                    path = beamPath,
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            customHeadlight.copy(alpha = beamAlpha),
+                            customHeadlight.copy(alpha = beamAlpha * 0.25f),
+                            Color.Transparent
+                        ),
+                        startX = spec.headlightCenter.x,
+                        endX = w * 0.99f
+                    )
                 )
-            )
+            }
 
             // Braking red taillight glow
             if (isBraking) {
@@ -198,23 +228,75 @@ fun CarSilhouetteCanvas(
                 )
             }
 
-            // Car body metallic fill
+            // Optional roof-rack
+            if (carStyle.hasRoofRack) {
+                val rxStart = spec.roofRackStart.x
+                val rxEnd = spec.roofRackEnd.x
+                val ry = spec.roofRackStart.y
+                val barY = ry - h * 0.055f
+                drawLine(
+                    color = accentColor.copy(alpha = 0.85f),
+                    start = Offset(rxStart, ry),
+                    end = Offset(rxStart + w * 0.01f, barY),
+                    strokeWidth = 2.6f,
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = accentColor.copy(alpha = 0.85f),
+                    start = Offset(rxEnd, ry),
+                    end = Offset(rxEnd - w * 0.01f, barY),
+                    strokeWidth = 2.6f,
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = Color(0xFFE2E8F0).copy(alpha = 0.9f),
+                    start = Offset(rxStart - w * 0.01f, barY),
+                    end = Offset(rxEnd + w * 0.01f, barY),
+                    strokeWidth = 3.2f,
+                    cap = StrokeCap.Round
+                )
+                // Cross-rail glow ticks
+                val midX = (rxStart + rxEnd) / 2f
+                drawCircle(color = accentColor, radius = 2.6f, center = Offset(midX, barY))
+            }
+
+            // Optional rear sport spoiler
+            if (carStyle.hasSpoiler) {
+                val sBase = spec.spoilerAnchor
+                val strutTop = Offset(sBase.x - w * 0.025f, sBase.y - h * 0.11f)
+                val bladeStart = Offset(sBase.x - w * 0.068f, sBase.y - h * 0.13f)
+                val bladeEnd = Offset(sBase.x + w * 0.015f, sBase.y - h * 0.095f)
+                drawLine(
+                    color = lighten(customBodyBase, 0.25f),
+                    start = sBase,
+                    end = strutTop,
+                    strokeWidth = 3.2f,
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = customBodyBase,
+                    start = bladeStart,
+                    end = bladeEnd,
+                    strokeWidth = 5.5f,
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = accentColor,
+                    start = bladeStart,
+                    end = bladeEnd,
+                    strokeWidth = 2.0f,
+                    cap = StrokeCap.Round
+                )
+            }
+
+            // Car body custom metallic gradient fill
+            val bodyTop = lighten(customBodyBase, 0.24f)
+            val bodyMid = customBodyBase
+            val bodyBot = darken(customBodyBase, 0.52f)
             drawPath(
                 path = spec.bodyPath,
                 brush = Brush.verticalGradient(
-                    colors = if (isDarkTheme) {
-                        listOf(
-                            Color(0xFF283A52),
-                            Color(0xFF141E30),
-                            Color(0xFF0A111D)
-                        )
-                    } else {
-                        listOf(
-                            Color(0xFF475569),
-                            Color(0xFF1E293B),
-                            Color(0xFF0F172A)
-                        )
-                    },
+                    colors = listOf(bodyTop, bodyMid, bodyBot),
                     startY = h * 0.16f,
                     endY = groundY
                 )
@@ -227,34 +309,48 @@ fun CarSilhouetteCanvas(
                 style = Stroke(width = 3.2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
             )
 
-            // Cabin window glass fill + outline
+            // Cabin window custom glass tint fill + outline
             drawPath(
                 path = spec.windowPath,
                 brush = Brush.verticalGradient(
                     colors = listOf(
-                        accentColor.copy(alpha = if (isDarkTheme) 0.42f else 0.34f),
-                        Color(0xFF08101A).copy(alpha = 0.88f)
+                        customGlassTint.copy(alpha = if (isDarkTheme) 0.50f else 0.42f),
+                        Color(0xFF060C14).copy(alpha = 0.88f)
                     )
                 )
             )
             drawPath(
                 path = spec.windowPath,
-                color = accentColor.copy(alpha = 0.70f),
-                style = Stroke(width = 1.6f, join = StrokeJoin.Round)
+                color = customGlassTint.copy(alpha = 0.82f),
+                style = Stroke(width = 1.8f, join = StrokeJoin.Round)
             )
 
             // Subtle door / character crease line
             drawLine(
-                color = accentColor.copy(alpha = 0.38f),
+                color = accentColor.copy(alpha = 0.40f),
                 start = Offset(w * 0.26f, groundY - h * 0.22f),
                 end = Offset(w * 0.76f, groundY - h * 0.24f),
                 strokeWidth = 1.8f,
                 cap = StrokeCap.Round
             )
 
-            // Headlight lens
+            // Headlight lens & flare halo
+            if (flareClamped > 0.3f) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(
+                            customHeadlight.copy(alpha = (0.55f * flareClamped).coerceAtMost(0.95f)),
+                            Color.Transparent
+                        ),
+                        center = spec.headlightCenter,
+                        radius = h * (0.09f + 0.06f * (flareClamped - 1f).coerceAtLeast(0f))
+                    ),
+                    radius = h * (0.09f + 0.06f * (flareClamped - 1f).coerceAtLeast(0f)),
+                    center = spec.headlightCenter
+                )
+            }
             drawRoundRect(
-                color = if (isDarkTheme) Color(0xFFE0FFFF) else Color.White,
+                color = customHeadlight,
                 topLeft = Offset(spec.headlightCenter.x - w * 0.028f, spec.headlightCenter.y - h * 0.018f),
                 size = Size(w * 0.056f, h * 0.036f),
                 cornerRadius = CornerRadius(6f, 6f)
@@ -268,22 +364,77 @@ fun CarSilhouetteCanvas(
                 cornerRadius = CornerRadius(6f, 6f)
             )
 
-            // Front & Rear Alloy Wheels
+            // Front & Rear Alloy Wheels with custom rim glow
             drawAlloyWheel(
                 center = Offset(spec.rearWheelX, groundY - spec.wheelRadius * 0.88f),
                 radius = spec.wheelRadius,
-                accentColor = accentColor,
+                rimGlowColor = customRimGlow,
                 angleDeg = wheelAngleDeg
             )
             drawAlloyWheel(
                 center = Offset(spec.frontWheelX, groundY - spec.wheelRadius * 0.88f),
                 radius = spec.wheelRadius,
-                accentColor = accentColor,
+                rimGlowColor = customRimGlow,
                 angleDeg = wheelAngleDeg
             )
         }
     }
 }
+
+/**
+ * Custom neon / Colombian yellow / classic white license plate badge displayed under the vehicle silhouette.
+ */
+@Composable
+fun LicensePlateTag(
+    plateText: String,
+    style: LicensePlateStyle,
+    neonColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val clean = plateText.trim().uppercase().take(10)
+    if (clean.isEmpty()) return
+
+    val (bgColor, borderColor, textColor, subLabel) = when (style) {
+        LicensePlateStyle.CO_YELLOW -> Quad(Color(0xFFFFD600), Color(0xFF1A1A1A), Color(0xFF0F172A), "COLOMBIA")
+        LicensePlateStyle.CLASSIC_WHITE -> Quad(Color(0xFFF8FAFC), Color(0xFF334155), Color(0xFF0F172A), "AERODASH")
+        LicensePlateStyle.DARK_NEON -> Quad(Color(0xFF090D16), neonColor, Color.White, "CUSTOM GT")
+    }
+
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = bgColor,
+        border = BorderStroke(if (style == LicensePlateStyle.DARK_NEON) 1.5.dp else 1.8.dp, borderColor),
+        shadowElevation = if (style == LicensePlateStyle.DARK_NEON) 6.dp else 2.dp,
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = clean,
+                fontFamily = AeroDisplayFont,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 1.6.sp,
+                color = textColor,
+                maxLines = 1
+            )
+            Text(
+                text = subLabel,
+                fontFamily = AeroHeaderFont,
+                fontSize = 6.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 1.1.sp,
+                color = if (style == LicensePlateStyle.DARK_NEON) neonColor else textColor.copy(alpha = 0.72f),
+                maxLines = 1
+            )
+        }
+    }
+}
+
+private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
 private data class SilhouetteSpec(
     val bodyPath: Path,
@@ -292,7 +443,10 @@ private data class SilhouetteSpec(
     val frontWheelX: Float,
     val wheelRadius: Float,
     val headlightCenter: Offset,
-    val taillightCenter: Offset
+    val taillightCenter: Offset,
+    val spoilerAnchor: Offset,
+    val roofRackStart: Offset,
+    val roofRackEnd: Offset
 )
 
 private fun buildSilhouetteSpec(
@@ -324,7 +478,11 @@ private fun buildSilhouetteSpec(
                 lineTo(px(0.66f), py(0.38f))
                 close()
             }
-            SilhouetteSpec(body, win, px(0.28f), px(0.73f), h * 0.135f, Offset(px(0.84f), py(0.26f)), Offset(px(0.155f), py(0.30f)))
+            SilhouetteSpec(
+                body, win, px(0.28f), px(0.73f), h * 0.135f,
+                Offset(px(0.84f), py(0.26f)), Offset(px(0.155f), py(0.30f)),
+                Offset(px(0.20f), py(0.56f)), Offset(px(0.24f), py(0.57f)), Offset(px(0.56f), py(0.58f))
+            )
         }
         VehicleSilhouette.HATCHBACK -> {
             val body = Path().apply {
@@ -345,7 +503,11 @@ private fun buildSilhouetteSpec(
                 lineTo(px(0.63f), py(0.34f))
                 close()
             }
-            SilhouetteSpec(body, win, px(0.29f), px(0.72f), h * 0.125f, Offset(px(0.82f), py(0.22f)), Offset(px(0.17f), py(0.29f)))
+            SilhouetteSpec(
+                body, win, px(0.29f), px(0.72f), h * 0.125f,
+                Offset(px(0.82f), py(0.22f)), Offset(px(0.17f), py(0.29f)),
+                Offset(px(0.24f), py(0.50f)), Offset(px(0.29f), py(0.525f)), Offset(px(0.53f), py(0.53f))
+            )
         }
         VehicleSilhouette.PICKUP -> {
             val body = Path().apply {
@@ -367,7 +529,11 @@ private fun buildSilhouetteSpec(
                 lineTo(px(0.66f), py(0.37f))
                 close()
             }
-            SilhouetteSpec(body, win, px(0.25f), px(0.76f), h * 0.135f, Offset(px(0.86f), py(0.27f)), Offset(px(0.115f), py(0.28f)))
+            SilhouetteSpec(
+                body, win, px(0.25f), px(0.76f), h * 0.135f,
+                Offset(px(0.86f), py(0.27f)), Offset(px(0.115f), py(0.28f)),
+                Offset(px(0.13f), py(0.34f)), Offset(px(0.43f), py(0.56f)), Offset(px(0.60f), py(0.56f))
+            )
         }
         VehicleSilhouette.SEDAN -> {
             val body = Path().apply {
@@ -389,7 +555,11 @@ private fun buildSilhouetteSpec(
                 lineTo(px(0.66f), py(0.32f))
                 close()
             }
-            SilhouetteSpec(body, win, px(0.27f), px(0.74f), h * 0.125f, Offset(px(0.86f), py(0.21f)), Offset(px(0.13f), py(0.25f)))
+            SilhouetteSpec(
+                body, win, px(0.27f), px(0.74f), h * 0.125f,
+                Offset(px(0.86f), py(0.21f)), Offset(px(0.13f), py(0.25f)),
+                Offset(px(0.14f), py(0.285f)), Offset(px(0.37f), py(0.49f)), Offset(px(0.56f), py(0.49f))
+            )
         }
         VehicleSilhouette.ELECTRIC_GT -> {
             val body = Path().apply {
@@ -406,7 +576,11 @@ private fun buildSilhouetteSpec(
                 quadraticTo(px(0.45f), py(0.47f), px(0.65f), py(0.32f))
                 close()
             }
-            SilhouetteSpec(body, win, px(0.27f), px(0.75f), h * 0.132f, Offset(px(0.85f), py(0.20f)), Offset(px(0.13f), py(0.24f)))
+            SilhouetteSpec(
+                body, win, px(0.27f), px(0.75f), h * 0.132f,
+                Offset(px(0.85f), py(0.20f)), Offset(px(0.13f), py(0.24f)),
+                Offset(px(0.15f), py(0.27f)), Offset(px(0.40f), py(0.47f)), Offset(px(0.57f), py(0.46f))
+            )
         }
         else -> { // SPORT_COUPE
             val body = Path().apply {
@@ -428,7 +602,11 @@ private fun buildSilhouetteSpec(
                 lineTo(px(0.66f), py(0.30f))
                 close()
             }
-            SilhouetteSpec(body, win, px(0.27f), px(0.74f), h * 0.128f, Offset(px(0.85f), py(0.19f)), Offset(px(0.14f), py(0.24f)))
+            SilhouetteSpec(
+                body, win, px(0.27f), px(0.74f), h * 0.128f,
+                Offset(px(0.85f), py(0.19f)), Offset(px(0.14f), py(0.24f)),
+                Offset(px(0.15f), py(0.275f)), Offset(px(0.40f), py(0.46f)), Offset(px(0.56f), py(0.46f))
+            )
         }
     }
 }
@@ -436,10 +614,9 @@ private fun buildSilhouetteSpec(
 private fun DrawScope.drawAlloyWheel(
     center: Offset,
     radius: Float,
-    accentColor: Color,
+    rimGlowColor: Color,
     angleDeg: Float
 ) {
-    // Tire
     drawCircle(color = Color(0xFF0A0F18), radius = radius, center = center)
     drawCircle(
         color = Color(0xFF334155),
@@ -447,12 +624,19 @@ private fun DrawScope.drawAlloyWheel(
         center = center,
         style = Stroke(width = radius * 0.22f)
     )
+    // Soft outer rim glow halo
+    drawCircle(
+        color = rimGlowColor.copy(alpha = 0.28f),
+        radius = radius * 0.72f,
+        center = center,
+        style = Stroke(width = 4.2f)
+    )
     // Rim glow ring
     drawCircle(
-        color = accentColor.copy(alpha = 0.85f),
+        color = rimGlowColor.copy(alpha = 0.92f),
         radius = radius * 0.62f,
         center = center,
-        style = Stroke(width = 2.2f)
+        style = Stroke(width = 2.4f)
     )
     // Spinning spokes
     val spokes = 5
@@ -468,6 +652,19 @@ private fun DrawScope.drawAlloyWheel(
             cap = StrokeCap.Round
         )
     }
-    // Center hub
-    drawCircle(color = accentColor, radius = radius * 0.18f, center = center)
+    drawCircle(color = rimGlowColor, radius = radius * 0.18f, center = center)
 }
+
+private fun lighten(color: Color, factor: Float): Color = Color(
+    red = (color.red + (1f - color.red) * factor).coerceIn(0f, 1f),
+    green = (color.green + (1f - color.green) * factor).coerceIn(0f, 1f),
+    blue = (color.blue + (1f - color.blue) * factor).coerceIn(0f, 1f),
+    alpha = 1f
+)
+
+private fun darken(color: Color, factor: Float): Color = Color(
+    red = (color.red * (1f - factor)).coerceIn(0f, 1f),
+    green = (color.green * (1f - factor)).coerceIn(0f, 1f),
+    blue = (color.blue * (1f - factor)).coerceIn(0f, 1f),
+    alpha = 1f
+)

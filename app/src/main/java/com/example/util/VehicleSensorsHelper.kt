@@ -135,22 +135,23 @@ class VehicleSensorsHelper(context: Context) : SensorEventListener {
 
     override fun onSensorChanged(event: SensorEvent?) {
         event ?: return
-        val nowMs = SystemClock.elapsedRealtime()
-        when (event.sensor.type) {
-            Sensor.TYPE_ROTATION_VECTOR, Sensor.TYPE_GAME_ROTATION_VECTOR -> {
-                if (event.values.size < 3) return
-                SensorManager.getRotationMatrixFromVector(rotMatrix, event.values)
-                // Row 2 of row-major R gives world +Z ("up") expressed in device axes
-                val gx = rotMatrix[6]
-                val gy = rotMatrix[7]
-                val gz = rotMatrix[8]
-                val norm = sqrt(gx * gx + gy * gy + gz * gz)
-                if (norm < 0.5f) return
+        try {
+            val nowMs = SystemClock.elapsedRealtime()
+            when (event.sensor.type) {
+                Sensor.TYPE_ROTATION_VECTOR, Sensor.TYPE_GAME_ROTATION_VECTOR -> {
+                    if (event.values.size < 3) return
+                    SensorManager.getRotationMatrixFromVector(rotMatrix, event.values)
+                    // Row 2 of row-major R gives world +Z ("up") expressed in device axes
+                    val gx = rotMatrix[6]
+                    val gy = rotMatrix[7]
+                    val gz = rotMatrix[8]
+                    val norm = sqrt(gx * gx + gy * gy + gz * gz)
+                    if (!norm.isFinite() || norm < 0.5f) return
 
-                lastRotationSampleMs = nowMs
-                activeSourceLabel = "ROT+IMU"
-                updateAttitudeFromGravityVector(gx / norm, gy / norm, gz / norm)
-            }
+                    lastRotationSampleMs = nowMs
+                    activeSourceLabel = "ROT+IMU"
+                    updateAttitudeFromGravityVector(gx / norm, gy / norm, gz / norm)
+                }
 
             Sensor.TYPE_GRAVITY -> {
                 if (event.values.size < 3) return
@@ -226,10 +227,13 @@ class VehicleSensorsHelper(context: Context) : SensorEventListener {
                 publishAttitude()
             }
 
-            Sensor.TYPE_LIGHT -> {
-                val lux = event.values.firstOrNull()?.coerceAtLeast(0f)
-                _attitude.value = _attitude.value.copy(ambientLux = lux)
+                Sensor.TYPE_LIGHT -> {
+                    val lux = event.values.firstOrNull()?.takeIf { it.isFinite() }?.coerceAtLeast(0f)
+                    _attitude.value = _attitude.value.copy(ambientLux = lux)
+                }
             }
+        } catch (_: Throwable) {
+            // Protect against OEM head-unit HAL malformed sensor frames
         }
     }
 

@@ -81,6 +81,7 @@ fun VoiceAssistantOverlay(
     onSubmitQuickCommand: (String) -> Unit = {},
     onRequestMicPermission: () -> Unit = {},
     onOpenAppSettings: () -> Unit = {},
+    onToggleFavoriteCommand: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val accent = MaterialTheme.colorScheme.primary
@@ -418,6 +419,7 @@ fun VoiceAssistantOverlay(
                                 .weight(1f)
                         ) {
                             items(filteredCommands, key = { it.id }) { cmd ->
+                                val isFav = cmd.id in dashboardState.favoriteVoiceCommandIds
                                 Surface(
                                     onClick = {
                                         if (!cmd.esPhrase.contains("[")) {
@@ -425,13 +427,16 @@ fun VoiceAssistantOverlay(
                                         }
                                     },
                                     shape = RoundedCornerShape(14.dp),
-                                    color = Color(0xFF131D30),
-                                    border = BorderStroke(1.dp, accent.copy(alpha = 0.28f)),
-                                    modifier = Modifier.heightIn(min = 60.dp)
+                                    color = if (isFav) Color(0xFF1A2842) else Color(0xFF131D30),
+                                    border = BorderStroke(
+                                        if (isFav) 1.5.dp else 1.dp,
+                                        if (isFav) Color(0xFFFFD600).copy(alpha = 0.72f) else accent.copy(alpha = 0.28f)
+                                    ),
+                                    modifier = Modifier.heightIn(min = 64.dp)
                                 ) {
                                     Column(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -454,6 +459,19 @@ fun VoiceAssistantOverlay(
                                                     contentDescription = tr("Instantáneo", "Instant"),
                                                     tint = accent,
                                                     modifier = Modifier.size(14.dp)
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = { onToggleFavoriteCommand(cmd.id) },
+                                                modifier = Modifier
+                                                    .size(48.dp)
+                                                    .testTag("fav_star_${cmd.id}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (isFav) Icons.Default.Star else Icons.Default.StarBorder,
+                                                    contentDescription = tr("Fijar favorito", "Pin favorite"),
+                                                    tint = if (isFav) Color(0xFFFFD600) else Color.White.copy(alpha = 0.45f),
+                                                    modifier = Modifier.size(18.dp)
                                                 )
                                             }
                                         }
@@ -635,48 +653,60 @@ fun VoiceAssistantOverlay(
                             Spacer(modifier = Modifier.height(10.dp))
                         }
 
+                        // Pinned Top-5 Favorite Voice Command Chips (1-tap execute without speaking)
+                        val pinnedEntries = remember(dashboardState.favoriteVoiceCommandIds) {
+                            dashboardState.favoriteVoiceCommandIds.mapNotNull { id ->
+                                VoiceCommandCatalog.entries.firstOrNull { it.id == id }
+                            }
+                        }
                         Row(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            val chips = if (isEs) listOf(
-                                "Ayuda" to "Ayuda (${VoiceCommandCatalog.totalCount})",
-                                "Pon Feid" to "\"Pon Feid\"",
-                                "Llévame a casa" to "\"Llévame a casa\"",
-                                "Busca gasolinera" to "\"Gasolinera\"",
-                                "Siguiente canción" to "\"Siguiente\"",
-                                "Modo Sport" to "\"Modo Sport\"",
-                                "Silueta SUV" to "\"Silueta SUV\"",
-                                "Qué velocidad llevo" to "\"Velocidad\""
-                            ) else listOf(
-                                "Help" to "Help (${VoiceCommandCatalog.totalCount})",
-                                "Play Feid" to "\"Play Feid\"",
-                                "Go home" to "\"Go home\"",
-                                "Find gas station" to "\"Gas station\"",
-                                "Next song" to "\"Next\"",
-                                "Sport mode" to "\"Sport mode\"",
-                                "SUV silhouette" to "\"SUV silhouette\"",
-                                "What is my speed" to "\"My speed\""
+                            SuggestionChip(
+                                onClick = { onSubmitQuickCommand(if (isEs) "Ayuda" else "Help") },
+                                icon = {
+                                    Icon(Icons.Default.HelpOutline, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                                },
+                                label = {
+                                    Text(
+                                        text = if (isEs) "Ayuda (${VoiceCommandCatalog.totalCount})" else "Help (${VoiceCommandCatalog.totalCount})",
+                                        fontFamily = AeroHeaderFont,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
+                                    )
+                                },
+                                shape = MaterialTheme.shapes.large,
+                                border = BorderStroke(1.dp, accent.copy(alpha = 0.65f)),
+                                colors = SuggestionChipDefaults.suggestionChipColors(containerColor = accent.copy(alpha = 0.20f)),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("cole_quick_chip_help")
                             )
-                            chips.forEach { (cmdText, label) ->
+                            pinnedEntries.forEach { entry ->
+                                val phrase = entry.primaryPhrase(isEs)
                                 SuggestionChip(
-                                    onClick = { onSubmitQuickCommand(cmdText) },
+                                    onClick = { onSubmitQuickCommand(phrase) },
+                                    icon = {
+                                        Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFFFD600), modifier = Modifier.size(14.dp))
+                                    },
                                     label = {
                                         Text(
-                                            text = label,
+                                            text = phrase,
                                             fontFamily = AeroBodyFont,
                                             fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold,
+                                            fontWeight = FontWeight.Bold,
                                             color = Color.White
                                         )
                                     },
                                     shape = MaterialTheme.shapes.large,
-                                    border = BorderStroke(1.dp, accent.copy(alpha = 0.48f)),
+                                    border = BorderStroke(1.dp, Color(0xFFFFD600).copy(alpha = 0.45f)),
                                     colors = SuggestionChipDefaults.suggestionChipColors(containerColor = Color(0x28FFFFFF)),
                                     modifier = Modifier
                                         .heightIn(min = 48.dp)
-                                        .testTag("cole_quick_chip_${cmdText.replace(" ", "_")}")
+                                        .testTag("cole_fav_chip_${entry.id}")
                                 )
                             }
                         }

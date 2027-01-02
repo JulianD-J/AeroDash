@@ -14,16 +14,20 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.AccentPreset
 import com.example.model.AppLanguage
+import com.example.model.CarStyleConfig
 import com.example.model.CockpitCardType
 import com.example.model.CockpitLayoutStyle
+import com.example.model.DEFAULT_FAVORITE_VOICE_COMMANDS
 import com.example.model.DriveMoodMode
 import com.example.model.EqPreset
 import com.example.model.GaugeSkin
 import com.example.model.GlassStyle
+import com.example.model.LicensePlateStyle
 import com.example.model.ThemeMode
 import com.example.model.VehicleSilhouette
 import com.example.model.VoiceLocaleMode
 import com.example.model.WallpaperTheme
+import androidx.datastore.preferences.core.MutablePreferences
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -75,7 +79,12 @@ data class SavedCockpitPreferences(
     val hideSparkGtIcons: Boolean = false,
     val vehicleSilhouette: VehicleSilhouette = VehicleSilhouette.SPORT_COUPE,
     val smartAutoZenEnabled: Boolean = false,
-    val assistantEnabled: Boolean = true
+    val assistantEnabled: Boolean = true,
+    val carStyle: CarStyleConfig = CarStyleConfig(),
+    val startupAnimationEnabled: Boolean = true,
+    val idleSaverEnabled: Boolean = true,
+    val idleSaverTimeoutMinutes: Int = 5,
+    val favoriteVoiceCommandIds: List<String> = DEFAULT_FAVORITE_VOICE_COMMANDS
 )
 
 class PreferencesManager(private val context: Context) {
@@ -127,6 +136,18 @@ class PreferencesManager(private val context: Context) {
         val VEHICLE_SILHOUETTE = stringPreferencesKey("vehicle_silhouette")
         val SMART_AUTO_ZEN = booleanPreferencesKey("smart_auto_zen")
         val ASSISTANT_ENABLED = booleanPreferencesKey("assistant_enabled")
+        val CAR_BODY_ARGB = longPreferencesKey("car_body_argb")
+        val CAR_GLASS_ARGB = longPreferencesKey("car_glass_argb")
+        val CAR_RIM_ARGB = longPreferencesKey("car_rim_argb")
+        val CAR_HEADLIGHT_ARGB = longPreferencesKey("car_headlight_argb")
+        val CAR_HAS_SPOILER = booleanPreferencesKey("car_has_spoiler")
+        val CAR_HAS_ROOF_RACK = booleanPreferencesKey("car_has_roof_rack")
+        val LICENSE_PLATE_TEXT = stringPreferencesKey("license_plate_text")
+        val LICENSE_PLATE_STYLE = stringPreferencesKey("license_plate_style")
+        val STARTUP_ANIM_ENABLED = booleanPreferencesKey("startup_anim_enabled")
+        val IDLE_SAVER_ENABLED = booleanPreferencesKey("idle_saver_enabled")
+        val IDLE_SAVER_TIMEOUT_MIN = intPreferencesKey("idle_saver_timeout_min")
+        val FAVORITE_VOICE_COMMANDS = stringPreferencesKey("favorite_voice_commands")
     }
 
     val preferencesFlow: Flow<SavedCockpitPreferences> = context.cockpitDataStore.data
@@ -200,7 +221,29 @@ class PreferencesManager(private val context: Context) {
                 vehicleSilhouette = prefs[Keys.VEHICLE_SILHOUETTE]?.let { enumOrDefault(it, VehicleSilhouette.SPORT_COUPE) }
                     ?: VehicleSilhouette.SPORT_COUPE,
                 smartAutoZenEnabled = prefs[Keys.SMART_AUTO_ZEN] ?: false,
-                assistantEnabled = prefs[Keys.ASSISTANT_ENABLED] ?: true
+                assistantEnabled = prefs[Keys.ASSISTANT_ENABLED] ?: true,
+                carStyle = CarStyleConfig(
+                    bodyColorArgb = prefs[Keys.CAR_BODY_ARGB] ?: 0xFF1E293B,
+                    glassTintArgb = prefs[Keys.CAR_GLASS_ARGB] ?: 0xFF00E5FF,
+                    rimGlowArgb = prefs[Keys.CAR_RIM_ARGB] ?: 0xFF00E5FF,
+                    headlightColorArgb = prefs[Keys.CAR_HEADLIGHT_ARGB] ?: 0xFFE0F7FA,
+                    hasSpoiler = prefs[Keys.CAR_HAS_SPOILER] ?: false,
+                    hasRoofRack = prefs[Keys.CAR_HAS_ROOF_RACK] ?: false,
+                    licensePlateText = (prefs[Keys.LICENSE_PLATE_TEXT] ?: "").take(10),
+                    licensePlateStyle = prefs[Keys.LICENSE_PLATE_STYLE]?.let { enumOrDefault(it, LicensePlateStyle.CO_YELLOW) }
+                        ?: LicensePlateStyle.CO_YELLOW
+                ),
+                startupAnimationEnabled = prefs[Keys.STARTUP_ANIM_ENABLED] ?: true,
+                idleSaverEnabled = prefs[Keys.IDLE_SAVER_ENABLED] ?: true,
+                idleSaverTimeoutMinutes = (prefs[Keys.IDLE_SAVER_TIMEOUT_MIN] ?: 5).coerceIn(1, 30),
+                favoriteVoiceCommandIds = prefs[Keys.FAVORITE_VOICE_COMMANDS]
+                    ?.split(",")
+                    ?.map { it.trim() }
+                    ?.filter { it.isNotEmpty() }
+                    ?.distinct()
+                    ?.take(5)
+                    ?.ifEmpty { DEFAULT_FAVORITE_VOICE_COMMANDS }
+                    ?: DEFAULT_FAVORITE_VOICE_COMMANDS
             )
         }
 
@@ -426,7 +469,44 @@ class PreferencesManager(private val context: Context) {
     }
 
     suspend fun saveAssistantEnabled(enabled: Boolean) {
-        context.cockpitDataStore.edit { it[Keys.ASSISTANT_ENABLED] = enabled }
+        safeEdit { it[Keys.ASSISTANT_ENABLED] = enabled }
+    }
+
+    suspend fun saveCarStyle(style: CarStyleConfig) {
+        safeEdit {
+            it[Keys.CAR_BODY_ARGB] = style.bodyColorArgb
+            it[Keys.CAR_GLASS_ARGB] = style.glassTintArgb
+            it[Keys.CAR_RIM_ARGB] = style.rimGlowArgb
+            it[Keys.CAR_HEADLIGHT_ARGB] = style.headlightColorArgb
+            it[Keys.CAR_HAS_SPOILER] = style.hasSpoiler
+            it[Keys.CAR_HAS_ROOF_RACK] = style.hasRoofRack
+            it[Keys.LICENSE_PLATE_TEXT] = style.licensePlateText.trim().uppercase().take(10)
+            it[Keys.LICENSE_PLATE_STYLE] = style.licensePlateStyle.name
+        }
+    }
+
+    suspend fun saveStartupAnimationEnabled(enabled: Boolean) {
+        safeEdit { it[Keys.STARTUP_ANIM_ENABLED] = enabled }
+    }
+
+    suspend fun saveIdleSaverSettings(enabled: Boolean, timeoutMinutes: Int) {
+        safeEdit {
+            it[Keys.IDLE_SAVER_ENABLED] = enabled
+            it[Keys.IDLE_SAVER_TIMEOUT_MIN] = timeoutMinutes.coerceIn(1, 30)
+        }
+    }
+
+    suspend fun saveFavoriteVoiceCommands(ids: List<String>) {
+        val cleaned = ids.map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(5)
+        safeEdit { it[Keys.FAVORITE_VOICE_COMMANDS] = cleaned.joinToString(",") }
+    }
+
+    private suspend fun safeEdit(transform: (MutablePreferences) -> Unit) {
+        try {
+            context.cockpitDataStore.edit(transform)
+        } catch (_: Throwable) {
+            // Protect against storage-full or corrupted DataStore exceptions on OEM head units
+        }
     }
 
     private inline fun <reified T : Enum<T>> enumOrDefault(name: String, default: T): T {

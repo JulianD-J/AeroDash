@@ -82,7 +82,9 @@ fun RaveCaveOverlay(
             .fillMaxSize()
             .testTag("rave_cave_overlay")
     ) {
-        val avgEnergy = spectrumValues.average().toFloat().coerceIn(0.1f, 1f)
+        val avgEnergy = if (spectrumValues.isNotEmpty()) {
+            spectrumValues.average().toFloat().let { if (it.isFinite()) it else 0.1f }.coerceIn(0.1f, 1f)
+        } else 0.1f
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -117,7 +119,7 @@ fun RaveCaveOverlay(
                 val barCount = 28
                 val step = size.width / barCount
                 for (i in 0 until barCount) {
-                    val spec = spectrumValues[i % spectrumValues.size]
+                    val spec = if (spectrumValues.isNotEmpty()) spectrumValues[i % spectrumValues.size].coerceIn(0f, 1f) else 0.12f
                     val wave = (sin(phase + i * 0.4f) + 1f) * 0.5f
                     val barH = (24f + (spec * 0.7f + wave * 0.3f) * size.height * 0.28f)
                     val x = i * step + step / 2f

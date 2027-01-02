@@ -136,92 +136,97 @@ object DashBeatBridge {
     }
 
     fun onReceiveMusicStateIntent(intent: Intent) {
-        val sourcePkg = intent.getStringExtra("source_package") ?: DASHBEAT_PACKAGE
-        val title = intent.getStringExtra("title") ?: ""
-        val artist = intent.getStringExtra("artist") ?: ""
-        val album = intent.getStringExtra("album") ?: ""
-        val isPlaying = intent.getBooleanExtra("is_playing", false)
-        val positionMs = intent.getLongExtra("position_ms", 0L).coerceAtLeast(0L)
-        val durationMs = intent.getLongExtra("duration_ms", 0L).coerceAtLeast(0L)
-        val shuffleEnabled = intent.getBooleanExtra("shuffle_enabled", false)
-        val repeatMode = intent.getIntExtra("repeat_mode", 0).coerceIn(0, 2)
-        val nextTitle = intent.getStringExtra("next_title")?.takeIf { it.isNotBlank() }
-        val audioSessionId = intent.getIntExtra("audio_session_id", 0)
-        val activeProfile = intent.getStringExtra("active_profile")?.takeIf { it.isNotBlank() }
-        val activeProfileSeat = intent.getStringExtra("active_profile_seat")?.takeIf { it.isNotBlank() }
-        val reportedVolume = if (intent.hasExtra("volume_level")) {
-            intent.getFloatExtra("volume_level", -1f).takeIf { it in 0f..1f }
-        } else {
-            null
-        }
-        val artBytes = intent.getByteArrayExtra("album_art_bytes")
-
-        val trackKey = "$title|$artist|$album"
-        val now = System.currentTimeMillis()
-
-        _state.value = _state.value.copy(
-            isConnected = true,
-            isInstalled = true,
-            sourcePackage = sourcePkg,
-            title = title,
-            artist = artist,
-            album = album,
-            isPlaying = isPlaying,
-            positionMs = positionMs,
-            durationMs = durationMs,
-            shuffleEnabled = shuffleEnabled,
-            repeatMode = repeatMode,
-            nextTitle = nextTitle,
-            audioSessionId = audioSessionId,
-            activeProfile = activeProfile,
-            activeProfileSeat = activeProfileSeat,
-            volumeLevel = reportedVolume ?: _state.value.volumeLevel,
-            lastUpdatedMs = now
-        )
-
-        if (artBytes != null && artBytes.isNotEmpty()) {
-            val hash = Arrays.hashCode(artBytes)
-            if (hash != lastArtHash) {
-                lastArtHash = hash
-                decodeArtAsync(artBytes)
+        try {
+            val sourcePkg = intent.getStringExtra("source_package") ?: DASHBEAT_PACKAGE
+            val title = intent.getStringExtra("title") ?: ""
+            val artist = intent.getStringExtra("artist") ?: ""
+            val album = intent.getStringExtra("album") ?: ""
+            val isPlaying = intent.getBooleanExtra("is_playing", false)
+            val positionMs = intent.getLongExtra("position_ms", 0L).coerceAtLeast(0L)
+            val durationMs = intent.getLongExtra("duration_ms", 0L).coerceAtLeast(0L)
+            val shuffleEnabled = intent.getBooleanExtra("shuffle_enabled", false)
+            val repeatMode = intent.getIntExtra("repeat_mode", 0).coerceIn(0, 2)
+            val nextTitle = intent.getStringExtra("next_title")?.takeIf { it.isNotBlank() }
+            val audioSessionId = intent.getIntExtra("audio_session_id", 0)
+            val activeProfile = intent.getStringExtra("active_profile")?.takeIf { it.isNotBlank() }
+            val activeProfileSeat = intent.getStringExtra("active_profile_seat")?.takeIf { it.isNotBlank() }
+            val reportedVolume = if (intent.hasExtra("volume_level")) {
+                intent.getFloatExtra("volume_level", -1f).takeIf { it.isFinite() && it in 0f..1f }
+            } else {
+                null
             }
-        } else if (trackKey != lastTrackKey) {
-            lastArtHash = 0
-            _albumArtBitmap.value = null
+            val artBytes = try {
+                intent.getByteArrayExtra("album_art_bytes")
+            } catch (_: Throwable) {
+                null
+            }
+
+            val trackKey = "$title|$artist|$album"
+            val now = System.currentTimeMillis()
+
+            _state.value = _state.value.copy(
+                isConnected = true,
+                isInstalled = true,
+                sourcePackage = sourcePkg,
+                title = title,
+                artist = artist,
+                album = album,
+                isPlaying = isPlaying,
+                positionMs = positionMs,
+                durationMs = durationMs,
+                shuffleEnabled = shuffleEnabled,
+                repeatMode = repeatMode,
+                nextTitle = nextTitle,
+                audioSessionId = audioSessionId,
+                activeProfile = activeProfile,
+                activeProfileSeat = activeProfileSeat,
+                volumeLevel = reportedVolume ?: _state.value.volumeLevel,
+                lastUpdatedMs = now
+            )
+
+            if (artBytes != null && artBytes.isNotEmpty() && artBytes.size <= 4 * 1024 * 1024) {
+                val hash = Arrays.hashCode(artBytes)
+                if (hash != lastArtHash) {
+                    lastArtHash = hash
+                    decodeArtAsync(artBytes)
+                }
+            } else if (trackKey != lastTrackKey) {
+                lastArtHash = 0
+                _albumArtBitmap.value = null
+            }
+            lastTrackKey = trackKey
+        } catch (t: Throwable) {
+            Log.w("DashBeatBridge", "Guarded malformed music intent: ${t.message}")
         }
-        lastTrackKey = trackKey
     }
 
     fun onReceiveCommandResultIntent(intent: Intent) {
-        val requestId = intent.getStringExtra("request_id") ?: ""
-        val success = intent.getBooleanExtra("success", false)
-        val matchedType = intent.getStringExtra("matched_type") ?: "NONE"
-        val matchedTitle = intent.getStringExtra("matched_title") ?: ""
-        val matchedArtist = intent.getStringExtra("matched_artist") ?: ""
-        val queuedCount = intent.getIntExtra("queued_count", 0)
-        _commandResults.tryEmit(
-            DashBeatCommandResult(
-                requestId = requestId,
-                success = success,
-                matchedType = matchedType,
-                matchedTitle = matchedTitle,
-                matchedArtist = matchedArtist,
-                queuedCount = queuedCount
+        try {
+            val requestId = intent.getStringExtra("request_id") ?: ""
+            val success = intent.getBooleanExtra("success", false)
+            val matchedType = intent.getStringExtra("matched_type") ?: "NONE"
+            val matchedTitle = intent.getStringExtra("matched_title") ?: ""
+            val matchedArtist = intent.getStringExtra("matched_artist") ?: ""
+            val queuedCount = intent.getIntExtra("queued_count", 0)
+            _commandResults.tryEmit(
+                DashBeatCommandResult(
+                    requestId = requestId,
+                    success = success,
+                    matchedType = matchedType,
+                    matchedTitle = matchedTitle,
+                    matchedArtist = matchedArtist,
+                    queuedCount = queuedCount
+                )
             )
-        )
+        } catch (t: Throwable) {
+            Log.w("DashBeatBridge", "Guarded malformed result intent: ${t.message}")
+        }
     }
 
     private fun decodeArtAsync(bytes: ByteArray) {
         scope.launch {
             val bmp = withContext(Dispatchers.Default) {
-                try {
-                    val opts = BitmapFactory.Options().apply {
-                        inPreferredConfig = Bitmap.Config.ARGB_8888
-                    }
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
-                } catch (_: Throwable) {
-                    null
-                }
+                com.example.util.SafeBitmap.decodeSampledByteArray(bytes, maxDimPx = 384)
             }
             _albumArtBitmap.value = bmp
         }

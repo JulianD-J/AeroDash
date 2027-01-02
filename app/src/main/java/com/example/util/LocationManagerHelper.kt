@@ -33,7 +33,8 @@ class LocationManagerHelper(private val context: Context) {
     private val fusedLocationClient: FusedLocationProviderClient =
         LocationServices.getFusedLocationProviderClient(context)
 
-    private val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+    private val locationManager: LocationManager? =
+        context.applicationContext.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
 
     private val _currentSpeedMps = MutableStateFlow(0f)
     val currentSpeedMps: StateFlow<Float> = _currentSpeedMps.asStateFlow()
@@ -74,16 +75,21 @@ class LocationManagerHelper(private val context: Context) {
                 .setWaitForAccurateLocation(false)
                 .build()
 
-            locationCallback = object : LocationCallback() {
+            val cb = object : LocationCallback() {
                 override fun onLocationResult(locationResult: LocationResult) {
-                    val location = locationResult.lastLocation ?: return
-                    processLocationUpdate(location)
+                    try {
+                        val location = locationResult.lastLocation ?: return
+                        processLocationUpdate(location)
+                    } catch (t: Throwable) {
+                        Log.w("LocationHelper", "Guarded location result fault: ${t.message}")
+                    }
                 }
             }
+            locationCallback = cb
 
             fusedLocationClient.requestLocationUpdates(
                 locationRequest,
-                locationCallback!!,
+                cb,
                 Looper.getMainLooper()
             )
 
@@ -93,7 +99,7 @@ class LocationManagerHelper(private val context: Context) {
         } catch (e: SecurityException) {
             Log.e("LocationHelper", "Location permission missing: ${e.message}")
             markSignalLost(wasMovingFast = false)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             Log.e("LocationHelper", "Error starting location updates: ${e.message}")
         }
     }
@@ -102,13 +108,18 @@ class LocationManagerHelper(private val context: Context) {
         val now = System.currentTimeMillis()
         lastFixTimestampMs = now
 
-        val rawSpeedMps = if (location.hasSpeed()) location.speed.coerceAtLeast(0f) else 0f
+        val rawSpeedCandidate = if (location.hasSpeed()) location.speed else 0f
+        val rawSpeedMps = if (rawSpeedCandidate.isFinite()) rawSpeedCandidate.coerceIn(0f, 120f) else 0f
         val effectiveSpeedMps = if (isSmoothingEnabled) {
             if (rawSpeedMps < 0.35f) {
                 smoothedSpeedMps = 0f
             } else {
                 val alpha = 0.42f
-                smoothedSpeedMps = if (smoothedSpeedMps <= 0.1f) rawSpeedMps else smoothedSpeedMps + alpha * (rawSpeedMps - smoothedSpeedMps)
+                smoothedSpeedMps = if (smoothedSpeedMps <= 0.1f || !smoothedSpeedMps.isFinite()) {
+                    rawSpeedMps
+                } else {
+                    smoothedSpeedMps + alpha * (rawSpeedMps - smoothedSpeedMps)
+                }
             }
             smoothedSpeedMps
         } else {
@@ -116,7 +127,7 @@ class LocationManagerHelper(private val context: Context) {
             rawSpeedMps
         }
 
-        val speedKmh = effectiveSpeedMps * 3.6f
+        val speedKmh = (effectiveSpeedMps * 3.6f).let { if (it.isFinite()) it else 0f }
         lastValidSpeedKmh = speedKmh
         _currentSpeedMps.value = effectiveSpeedMps
 
@@ -161,43 +172,46 @@ class LocationManagerHelper(private val context: Context) {
 
     @SuppressLint("MissingPermission")
     private fun setupGnssAndSatelliteMonitoring() {
+        val lm = locationManager ?: return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                gnssCallback = object : GnssStatus.Callback() {
+                val gcb = object : GnssStatus.Callback() {
                     override fun onSatelliteStatusChanged(status: GnssStatus) {
-                        lastGnssTimestampMs = System.currentTimeMillis()
-                        val totalCount = status.satelliteCount
-                        var usedCount = 0
-                        var snrSum = 0f
-                        var snrPositiveCount = 0
+                        try {
+                            lastGnssTimestampMs = System.currentTimeMillis()
+                            val totalCount = status.satelliteCount
+                            var usedCount = 0
+                            var snrSum = 0f
+                            var snrPositiveCount = 0
 
-                        for (i in 0 until totalCount) {
-                            if (status.usedInFix(i)) {
-                                usedCount++
+                            for (i in 0 until totalCount) {
+                                if (status.usedInFix(i)) {
+                                    usedCount++
+                                }
+                                val cn0 = status.getCn0DbHz(i)
+                                if (cn0.isFinite() && cn0 > 0f) {
+                                    snrSum += cn0
+                                    snrPositiveCount++
+                                }
                             }
-                            val cn0 = status.getCn0DbHz(i)
-                            if (cn0 > 0f) {
-                                snrSum += cn0
-                                snrPositiveCount++
-                            }
-                        }
 
-                        val avgSnr = if (snrPositiveCount > 0) snrSum / snrPositiveCount else 0f
-                        latestGnssSatCount = totalCount
-                        latestGnssUsedInFix = usedCount
-                        latestGnssAvgSnr = avgSnr
+                            val avgSnr = if (snrPositiveCount > 0) snrSum / snrPositiveCount else 0f
+                            latestGnssSatCount = totalCount
+                            latestGnssUsedInFix = usedCount
+                            latestGnssAvgSnr = avgSnr
 
-                        val speedKmh = _currentSpeedMps.value * 3.6f
-                        val isTunnel = (usedCount < 4 || avgSnr < 4f) && (speedKmh > 10f || lastValidSpeedKmh > 40f)
+                            val speedKmh = _currentSpeedMps.value * 3.6f
+                            val isTunnel = (usedCount < 4 || avgSnr < 4f) && (speedKmh > 10f || lastValidSpeedKmh > 40f)
 
-                        _isTunnelDetected.value = isTunnel
-                        _gpsStats.value = _gpsStats.value.copy(
-                            satellitesCount = totalCount,
-                            satellitesUsedInFix = usedCount,
-                            snrAverage = avgSnr
-                        )
+                            _isTunnelDetected.value = isTunnel
+                            _gpsStats.value = _gpsStats.value.copy(
+                                satellitesCount = totalCount,
+                                satellitesUsedInFix = usedCount,
+                                snrAverage = avgSnr
+                            )
 
-                        onUpdateCallback?.invoke(_currentSpeedMps.value, isTunnel)
+                            onUpdateCallback?.invoke(_currentSpeedMps.value, isTunnel)
+                        } catch (_: Throwable) {}
                     }
 
                     override fun onStopped() {
@@ -206,21 +220,21 @@ class LocationManagerHelper(private val context: Context) {
                         latestGnssAvgSnr = 0f
                     }
                 }
-                locationManager.registerGnssStatusCallback(
-                    gnssCallback!!,
-                    Handler(Looper.getMainLooper())
-                )
+                gnssCallback = gcb
+                lm.registerGnssStatusCallback(gcb, Handler(Looper.getMainLooper()))
             }
         } catch (e: Throwable) {
             Log.w("LocationHelper", "GnssStatus registration failed on head unit: ${e.message}")
         }
 
         try {
-            legacyLocationListener = object : LocationListener {
+            val lcb = object : LocationListener {
                 override fun onLocationChanged(location: Location) {
-                    if (System.currentTimeMillis() - lastFixTimestampMs > 1200L) {
-                        processLocationUpdate(location)
-                    }
+                    try {
+                        if (System.currentTimeMillis() - lastFixTimestampMs > 1200L) {
+                            processLocationUpdate(location)
+                        }
+                    } catch (_: Throwable) {}
                 }
 
                 @Deprecated("Deprecated in Java")
@@ -239,11 +253,12 @@ class LocationManagerHelper(private val context: Context) {
                     markSignalLost(wasMovingFast = lastValidSpeedKmh > 40f)
                 }
             }
-            locationManager.requestLocationUpdates(
+            legacyLocationListener = lcb
+            lm.requestLocationUpdates(
                 LocationManager.GPS_PROVIDER,
                 500L,
                 0f,
-                legacyLocationListener!!
+                lcb
             )
         } catch (_: Throwable) {
         }
@@ -296,13 +311,13 @@ class LocationManagerHelper(private val context: Context) {
         }
         legacyLocationListener?.let {
             try {
-                locationManager.removeUpdates(it)
+                locationManager?.removeUpdates(it)
             } catch (_: Throwable) {}
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             gnssCallback?.let {
                 try {
-                    locationManager.unregisterGnssStatusCallback(it)
+                    locationManager?.unregisterGnssStatusCallback(it)
                 } catch (_: Throwable) {}
             }
         }

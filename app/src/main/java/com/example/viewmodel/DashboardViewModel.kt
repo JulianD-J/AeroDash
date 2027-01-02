@@ -19,9 +19,11 @@ import androidx.lifecycle.viewModelScope
 import coil.Coil
 import com.example.model.AccentPreset
 import com.example.model.AppLanguage
+import com.example.model.CarStyleConfig
 import com.example.model.CockpitCardType
 import com.example.model.CockpitLayoutStyle
 import com.example.model.DashboardState
+import com.example.model.DEFAULT_FAVORITE_VOICE_COMMANDS
 import com.example.model.DriveMoodMode
 import com.example.model.DynamicGlassColors
 import com.example.model.EqPreset
@@ -29,6 +31,7 @@ import com.example.model.GaugeSkin
 import com.example.model.GlassStyle
 import com.example.model.InstalledApp
 import com.example.model.LaunchTimerState
+import com.example.model.LicensePlateStyle
 import com.example.model.MotionDirection
 import com.example.model.ThemeMode
 import com.example.model.VehicleSilhouette
@@ -106,6 +109,9 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     private var smoothnessSamples = 0
     private var stoppedZeroSinceMs = System.currentTimeMillis()
     private var gpsLostSinceMs = 0L
+    @Volatile
+    private var lastUserInteractionMs = System.currentTimeMillis()
+    private var hasShownInitialStartupAnim = false
 
     private val _uiState = MutableStateFlow(DashboardState())
     val uiState: StateFlow<DashboardState> = _uiState.asStateFlow()
@@ -221,9 +227,11 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         }
 
         // 5b. Smart Auto-Zen Mode watcher (> 60s at 0 km/h OR no GPS signal -> Zen, else Normal/Tabbed)
+        //     + Smart Idle Screen Saver watcher when parked & untouched
         viewModelScope.launch {
             while (isActive) {
                 evaluateSmartAutoZen()
+                evaluateIdleScreenSaver()
                 delay(2_000L)
             }
         }
@@ -347,7 +355,16 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                 hideSparkGtIcons = saved.hideSparkGtIcons,
                 vehicleSilhouette = saved.vehicleSilhouette,
                 smartAutoZenEnabled = saved.smartAutoZenEnabled,
-                assistantEnabled = saved.assistantEnabled
+                assistantEnabled = saved.assistantEnabled,
+                carStyle = saved.carStyle,
+                startupAnimationEnabled = saved.startupAnimationEnabled,
+                showStartupAnimation = if (!hasShownInitialStartupAnim && saved.startupAnimationEnabled) {
+                    hasShownInitialStartupAnim = true
+                    true
+                } else it.showStartupAnimation,
+                idleSaverEnabled = saved.idleSaverEnabled,
+                idleSaverTimeoutMinutes = saved.idleSaverTimeoutMinutes,
+                favoriteVoiceCommandIds = saved.favoriteVoiceCommandIds.ifEmpty { DEFAULT_FAVORITE_VOICE_COMMANDS }
             )
         }
 
@@ -1240,6 +1257,102 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                 _uiState.update { it.copy(cockpitLayoutStyle = CockpitLayoutStyle.CLASSIC_DECK) }
             }
         }
+    }
+
+    // 2.2.0 Custom Car Styling, Plate, Synthwave, Startup Welcome, Idle Saver & Favorite Voice Chips
+    fun updateCarStyle(style: CarStyleConfig) {
+        val sanitized = style.copy(licensePlateText = style.licensePlateText.trim().uppercase().take(10))
+        _uiState.update { it.copy(carStyle = sanitized) }
+        viewModelScope.launch { preferencesManager.saveCarStyle(sanitized) }
+    }
+
+    fun setLicensePlate(text: String, style: LicensePlateStyle) {
+        updateCarStyle(_uiState.value.carStyle.copy(licensePlateText = text, licensePlateStyle = style))
+    }
+
+    fun toggleCarSpoiler() {
+        val cur = _uiState.value.carStyle
+        updateCarStyle(cur.copy(hasSpoiler = !cur.hasSpoiler))
+    }
+
+    fun toggleCarRoofRack() {
+        val cur = _uiState.value.carStyle
+        updateCarStyle(cur.copy(hasRoofRack = !cur.hasRoofRack))
+    }
+
+    fun setSynthwaveThemeEnabled(enabled: Boolean) {
+        val next = if (enabled) WallpaperTheme.SYNTHWAVE_80S else WallpaperTheme.SPARK_GT
+        setWallpaperTheme(next)
+    }
+
+    fun setStartupAnimationEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(startupAnimationEnabled = enabled) }
+        viewModelScope.launch { preferencesManager.saveStartupAnimationEnabled(enabled) }
+    }
+
+    fun dismissStartupAnimation() {
+        _uiState.update { it.copy(showStartupAnimation = false) }
+    }
+
+    fun replayStartupAnimation() {
+        lastUserInteractionMs = System.currentTimeMillis()
+        _uiState.update { it.copy(showStartupAnimation = true, isIdleSaverActive = false, isPersonalizeOpen = false) }
+    }
+
+    fun setIdleSaverEnabled(enabled: Boolean) {
+        val timeout = _uiState.value.idleSaverTimeoutMinutes
+        _uiState.update { it.copy(idleSaverEnabled = enabled, isIdleSaverActive = if (!enabled) false else it.isIdleSaverActive) }
+        viewModelScope.launch { preferencesManager.saveIdleSaverSettings(enabled, timeout) }
+    }
+
+    fun setIdleSaverTimeoutMinutes(minutes: Int) {
+        val clamped = minutes.coerceIn(1, 30)
+        _uiState.update { it.copy(idleSaverTimeoutMinutes = clamped) }
+        viewModelScope.launch { preferencesManager.saveIdleSaverSettings(_uiState.value.idleSaverEnabled, clamped) }
+    }
+
+    fun previewIdleSaver() {
+        _uiState.update { it.copy(isIdleSaverActive = true, isPersonalizeOpen = false) }
+    }
+
+    fun recordUserInteraction() {
+        lastUserInteractionMs = System.currentTimeMillis()
+        if (_uiState.value.isIdleSaverActive) {
+            _uiState.update { it.copy(isIdleSaverActive = false) }
+        }
+    }
+
+    private fun evaluateIdleScreenSaver() {
+        val s = _uiState.value
+        // Wake immediately if driving
+        if (s.currentSpeedKmh >= 3) {
+            lastUserInteractionMs = System.currentTimeMillis()
+            if (s.isIdleSaverActive) {
+                _uiState.update { it.copy(isIdleSaverActive = false) }
+            }
+            return
+        }
+        if (!s.idleSaverEnabled || s.isIdleSaverActive || s.showStartupAnimation || s.isRaveCaveActive || s.isScreenCleanMode || s.isPersonalizeOpen) {
+            return
+        }
+        val elapsedMs = System.currentTimeMillis() - lastUserInteractionMs
+        val thresholdMs = s.idleSaverTimeoutMinutes.coerceIn(1, 30) * 60_000L
+        if (elapsedMs >= thresholdMs) {
+            _uiState.update { it.copy(isIdleSaverActive = true) }
+        }
+    }
+
+    fun toggleFavoriteVoiceCommand(commandId: String) {
+        val cur = _uiState.value.favoriteVoiceCommandIds.toMutableList()
+        if (commandId in cur) {
+            cur.remove(commandId)
+        } else {
+            if (cur.size >= 5) cur.removeAt(0)
+            cur.add(commandId)
+        }
+        val finalIds = cur.ifEmpty { DEFAULT_FAVORITE_VOICE_COMMANDS }
+        _uiState.update { it.copy(favoriteVoiceCommandIds = finalIds) }
+        viewModelScope.launch { preferencesManager.saveFavoriteVoiceCommands(finalIds) }
     }
 
     fun toggleAssistantEnabled() {

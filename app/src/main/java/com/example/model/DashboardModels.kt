@@ -37,6 +37,33 @@ enum class VehicleSilhouette(
     fun shortLabel(isEs: Boolean): String = if (isEs) shortEs else shortEn
 }
 
+enum class LicensePlateStyle(val labelEn: String, val labelEs: String) {
+    CO_YELLOW("Yellow CO", "Amarilla CO"),
+    CLASSIC_WHITE("Classic White", "Blanca Clásica"),
+    DARK_NEON("Dark Neon", "Neón Oscura");
+
+    fun label(isEs: Boolean): String = if (isEs) labelEs else labelEn
+}
+
+data class CarStyleConfig(
+    val bodyColorArgb: Long = 0xFF1E293B,
+    val glassTintArgb: Long = 0xFF00E5FF,
+    val rimGlowArgb: Long = 0xFF00E5FF,
+    val headlightColorArgb: Long = 0xFFE0F7FA,
+    val hasSpoiler: Boolean = false,
+    val hasRoofRack: Boolean = false,
+    val licensePlateText: String = "",
+    val licensePlateStyle: LicensePlateStyle = LicensePlateStyle.CO_YELLOW
+)
+
+val DEFAULT_FAVORITE_VOICE_COMMANDS: List<String> = listOf(
+    "m_play",
+    "m_next",
+    "n_home",
+    "n_gas",
+    "i_pico"
+)
+
 enum class CockpitLayoutStyle(val title: String, val shortLabel: String) {
     STUDIO_ZEN("Studio Zen Hero", "ZEN HERO"),
     CLASSIC_DECK("Telemetry Deck", "TELEMETRY")
@@ -210,6 +237,7 @@ enum class WallpaperTheme(
     @DrawableRes val drawableResId: Int
 ) {
     SPARK_GT("Spark GT Hero", R.drawable.spark_gt),
+    SYNTHWAVE_80S("Synthwave 80s", 0),
     CYBERPUNK("Neon Highway", R.drawable.wallpaper_cyberpunk_1792963365222),
     MOUNTAIN("Sunset Peak", R.drawable.wallpaper_mountain_1792963375912),
     CUSTOM_DEVICE("Device Photo", 0)
@@ -436,18 +464,34 @@ data class DashboardState(
     val hideSparkGtIcons: Boolean = false,
     val vehicleSilhouette: VehicleSilhouette = VehicleSilhouette.SPORT_COUPE,
     val smartAutoZenEnabled: Boolean = false,
-    val assistantEnabled: Boolean = true
+    val assistantEnabled: Boolean = true,
+
+    // 2.2.0 Custom Car Styling, Plate, Startup Sequence, Idle Saver & Pinned Voice Chips
+    val carStyle: CarStyleConfig = CarStyleConfig(),
+    val startupAnimationEnabled: Boolean = true,
+    val showStartupAnimation: Boolean = false,
+    val idleSaverEnabled: Boolean = true,
+    val idleSaverTimeoutMinutes: Int = 5,
+    val isIdleSaverActive: Boolean = false,
+    val favoriteVoiceCommandIds: List<String> = DEFAULT_FAVORITE_VOICE_COMMANDS
 ) {
     val activeCards: List<CockpitCardType>
         get() = cockpitPages.getOrNull(currentPageIndex)
             ?: cockpitPages.firstOrNull()
             ?: CockpitCardType.DEFAULT_DECK
 
+    val isSynthwaveActive: Boolean
+        get() = activeWallpaper == WallpaperTheme.SYNTHWAVE_80S
+
     val currentSpeedKmh: Int
-        get() = if (gpsStats.isSignalLost || !gpsStats.isLocked) 0 else (currentSpeedMps * 3.6f).coerceAtLeast(0f).toInt()
+        get() {
+            if (gpsStats.isSignalLost || !gpsStats.isLocked) return 0
+            val kmh = currentSpeedMps * 3.6f
+            return if (kmh.isFinite()) kmh.coerceIn(0f, 350f).toInt() else 0
+        }
 
     val maxSpeedKmhFormatted: Int
-        get() = maxSpeedKmh.coerceAtLeast(0f).toInt()
+        get() = if (maxSpeedKmh.isFinite()) maxSpeedKmh.coerceIn(0f, 350f).toInt() else 0
 
     val isSpeedLimitExceeded: Boolean
         get() = gpsStats.isLocked && !gpsStats.isSignalLost && speedLimitThresholdKmh > 0 && currentSpeedKmh > speedLimitThresholdKmh

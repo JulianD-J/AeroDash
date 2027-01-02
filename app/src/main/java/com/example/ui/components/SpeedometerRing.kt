@@ -97,14 +97,27 @@ fun SpeedometerRing(
     )
 
     val maxGaugeSpeed = 220f
-    val effectiveSpeedFloat = if (hasFix) state.currentSpeedMps * 3.6f else 0f
+    val effectiveSpeedFloat = if (hasFix) {
+        val raw = state.currentSpeedMps * 3.6f
+        if (raw.isFinite()) raw.coerceIn(0f, maxGaugeSpeed) else 0f
+    } else 0f
     val speedRatio = (effectiveSpeedFloat / maxGaugeSpeed).coerceIn(0f, 1f)
 
+    // Damped overshoot spring for lively sports-cluster needle physics
     val animatedSweepAngle by animateFloatAsState(
         targetValue = speedRatio * 240f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(dampingRatio = 0.58f, stiffness = Spring.StiffnessLow),
         label = "gauge_sweep"
     )
+    // Slightly lagging trail ghost arc on acceleration/deceleration
+    val trailSweepAngle by animateFloatAsState(
+        targetValue = speedRatio * 240f,
+        animationSpec = spring(dampingRatio = 0.88f, stiffness = 95f),
+        label = "gauge_trail"
+    )
+
+    val shiftTargetSpeed = if (state.speedLimitThresholdKmh > 0) state.speedLimitThresholdKmh.toFloat() else 120f
+    val shiftRatio = if (hasFix) (effectiveSpeedFloat / shiftTargetSpeed).coerceIn(0f, 1.3f) else 0f
 
     val gaugeColor = when {
         isSignalLost -> Color(0xFFFFB300)
@@ -125,7 +138,7 @@ fun SpeedometerRing(
                 borderWidth = if (isExceeded) 2.5.dp else 1.dp,
                 borderColor = if (isExceeded) SpeedGaugeDanger.copy(alpha = pulseAlpha) else null
             )
-            .padding(12.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         val isCompact = maxHeight < 330.dp
 
@@ -140,6 +153,42 @@ fun SpeedometerRing(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
+            // F1 / GT Shift-Light Flash Bar across top edge of speedometer card
+            val ledCount = 12
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                for (i in 0 until ledCount) {
+                    val threshold = 0.45f + (i.toFloat() / (ledCount - 1)) * 0.55f
+                    val lit = hasFix && shiftRatio >= threshold
+                    val ledColor = when {
+                        isExceeded -> SpeedGaugeDanger.copy(alpha = pulseAlpha)
+                        i < 5 -> Color(0xFF00E676)
+                        i < 9 -> Color(0xFFFFB300)
+                        else -> SpeedGaugeDanger
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(if (isExceeded || shiftRatio >= 0.92f) 5.dp else 3.5.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(
+                                when {
+                                    isExceeded -> SpeedGaugeDanger.copy(alpha = pulseAlpha)
+                                    lit -> ledColor.copy(alpha = 0.95f)
+                                    else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                                }
+                            )
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(2.dp))
+
             // Top Expressive Pill Controls: Skin Switcher + Speed Limit Alert (protected when Driver Side Locked)
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -322,8 +371,21 @@ fun SpeedometerRing(
                                     }
                                 }
 
-                                // Active Speed Arc + Glowing Needle Tip
+                                // Active Speed Trail Ghost Arc + Main Sweep Arc + Glowing Tapered Needle
                                 if (hasFix) {
+                                    // Ghost trail shows acceleration momentum delta
+                                    if (trailSweepAngle > 1f) {
+                                        drawArc(
+                                            color = secondary.copy(alpha = 0.28f),
+                                            startAngle = 150f,
+                                            sweepAngle = trailSweepAngle.coerceIn(0f, 240f),
+                                            useCenter = false,
+                                            topLeft = topLeft,
+                                            size = arcSize,
+                                            style = Stroke(width = strokeWidth * 1.30f, cap = StrokeCap.Round)
+                                        )
+                                    }
+
                                     val arcBrush = if (isExceeded) {
                                         Brush.sweepGradient(listOf(SpeedGaugeDanger, SpeedGaugeDanger))
                                     } else {
@@ -334,25 +396,46 @@ fun SpeedometerRing(
                                             1.0f to SpeedGaugeDanger
                                         )
                                     }
+                                    val safeSweep = animatedSweepAngle.coerceIn(0f, 240f)
                                     drawArc(
                                         brush = arcBrush,
                                         startAngle = 150f,
-                                        sweepAngle = animatedSweepAngle,
+                                        sweepAngle = safeSweep,
                                         useCenter = false,
                                         topLeft = topLeft,
                                         size = arcSize,
                                         style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
                                     )
 
-                                    val tipAngleRad = Math.toRadians((150f + animatedSweepAngle).toDouble())
+                                    val tipAngleRad = Math.toRadians((150f + safeSweep).toDouble())
                                     val radius = diameter / 2f
+                                    val innerNeedleR = radius * 0.54f
+                                    val needleStart = Offset(
+                                        (center.x + innerNeedleR * cos(tipAngleRad)).toFloat(),
+                                        (center.y + innerNeedleR * sin(tipAngleRad)).toFloat()
+                                    )
                                     val tip = Offset(
                                         (center.x + radius * cos(tipAngleRad)).toFloat(),
                                         (center.y + radius * sin(tipAngleRad)).toFloat()
                                     )
+                                    // Physical sports-cluster floating needle segment
+                                    drawLine(
+                                        color = gaugeColor.copy(alpha = 0.55f),
+                                        start = needleStart,
+                                        end = tip,
+                                        strokeWidth = 5.dp.toPx(),
+                                        cap = StrokeCap.Round
+                                    )
+                                    drawLine(
+                                        color = Color.White,
+                                        start = needleStart,
+                                        end = tip,
+                                        strokeWidth = 2.dp.toPx(),
+                                        cap = StrokeCap.Round
+                                    )
                                     drawCircle(
-                                        color = gaugeColor.copy(alpha = 0.38f),
-                                        radius = strokeWidth * 0.95f,
+                                        color = gaugeColor.copy(alpha = 0.42f),
+                                        radius = strokeWidth * 0.98f,
                                         center = tip
                                     )
                                     drawCircle(
@@ -494,6 +577,7 @@ fun SpeedometerRing(
                                         isDarkTheme = isDark,
                                         isBraking = state.vehicleAttitude.longitudinalAccelMps2 < -1.2f,
                                         showRoadLines = false,
+                                        carStyle = state.carStyle,
                                         modifier = Modifier
                                             .height(if (isCompact) 32.dp else 42.dp)
                                             .width(if (isCompact) 76.dp else 96.dp)
